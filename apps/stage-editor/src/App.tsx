@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { StageDefinition } from '@state-maze/stages';
+import type { StageDefinition, WorldDefinition } from '@state-maze/stages';
 import { BoardEditor } from './BoardEditor';
+import { GenerateStageButton } from './generator/GenerateStageButton';
+import type { GeneratedStage } from './generator/generateStage';
 import { PlaytestPanel } from './playtest/PlaytestPanel';
+import { CreateWorldButton } from './worlds/CreateWorldButton';
 import {
   loadCatalog, makeStage, newDraft, playtestError, publishStage, saveDraft, toDraft, validNumber,
   worldTitle, type Catalog, type Draft,
@@ -28,6 +31,7 @@ export function App() {
   const [saving, setSaving] = useState<'draft' | 'stage' | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
   const inFlight = useRef(false);
+  const activeDraftId = useRef(draft.id);
 
   async function refreshCatalog() {
     setCatalogStatus('loading');
@@ -70,19 +74,40 @@ export function App() {
     setMessage(undefined);
   }
 
+  function mayReplaceDraft() {
+    return !dirty || window.confirm('Descartar as alterações que ainda não foram salvas?');
+  }
+
+  function replaceDraft(next: Draft, value: string, changed: boolean) {
+    activeDraftId.current = next.id;
+    setDraft(next);
+    setSelection(value);
+    setTesting(false);
+    setBoardKey(key => key + 1);
+    setDirty(changed);
+    setMessage(undefined);
+  }
+
   function open(value: string) {
-    if (value && value === selection) return;
-    if (dirty && !window.confirm('Descartar as alterações que ainda não foram salvas?')) return;
+    if ((value && value === selection) || !mayReplaceDraft()) return;
     const [kind, id] = value.split(':');
     const storedDraft = catalog.drafts.find(item => item.id === id);
     const storedStage = catalog.stages.find(item => item.id === id);
     const next = kind === 'draft' ? storedDraft : storedStage && toDraft(storedStage);
-    setDraft(next ?? newDraft());
-    setSelection(value);
-    setTesting(false);
-    setBoardKey(key => key + 1);
-    setDirty(false);
-    setMessage(undefined);
+    replaceDraft(next ?? newDraft(), value, false);
+  }
+
+  function useGeneratedStage({ map, playerStart }: GeneratedStage) {
+    if (mayReplaceDraft()) replaceDraft({ ...newDraft(), map, playerStart }, '', true);
+  }
+
+  function addWorld(created: WorldDefinition) {
+    setCatalog(current => ({ ...current, worlds: upsert(current.worlds, created) }));
+    if (activeDraftId.current === draft.id && !inFlight.current) {
+      setDraft(current => ({ ...current, worldId: created.id, number: null }));
+      setDirty(true);
+      setMessage(undefined);
+    }
   }
 
   async function save(kind: 'draft' | 'stage') {
@@ -174,6 +199,7 @@ export function App() {
                 }} />
               </label>
             </fieldset>
+            <CreateWorldButton disabled={testing || saving !== null || catalogStatus !== 'ready'} onCreated={addWorld} />
           </section>
         </aside>
         <section className="panel stage" aria-label="Fase em edição">
@@ -194,6 +220,9 @@ export function App() {
             <PlaytestPanel key={boardKey} stage={stageForTest} />
           ) : (
             <fieldset className="board-fieldset" disabled={saving !== null}>
+              <div className="generator-tools">
+                <GenerateStageButton key={boardKey} disabled={saving !== null} onGenerated={useGeneratedStage} />
+              </div>
               <BoardEditor key={boardKey} draft={draft} onChange={changeDraft} />
               {mapError && <p className="hint" id="testing-requirement">Para testar: {mapError}</p>}
             </fieldset>
