@@ -1,15 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StageDefinition } from '@state-maze/stages';
 import { BoardEditor } from './BoardEditor';
+import { PlaytestPanel } from './playtest/PlaytestPanel';
 import {
   loadCatalog, makeStage, newDraft, playtestError, publishStage, saveDraft, toDraft, validNumber,
   worldTitle, type Catalog, type Draft,
 } from './editor';
 
-const playtestModules = import.meta.glob<{ PlaytestPanel: ComponentType<{ stage: StageDefinition }> }>(
-  './playtest/PlaytestPanel.tsx', { eager: true },
-);
-const PlaytestPanel = playtestModules['./playtest/PlaytestPanel.tsx']?.PlaytestPanel;
 const emptyCatalog: Catalog = { worlds: [], stages: [], drafts: [] };
 const temporaryWorldId = '00000000-0000-4000-8000-000000000000';
 
@@ -61,12 +58,11 @@ export function App() {
     !world ? 'Selecione um mundo para publicar.' :
     !validNumber(draft.number) ? 'Informe um número de fase inteiro e positivo.' : null
   );
-  const testingError = mapError ?? (PlaytestPanel ? null : 'O modo de teste está indisponível nesta versão.');
   const testWorldId = world?.id ?? catalog.worlds[0]?.id ?? temporaryWorldId;
   const stageForTest = useMemo(() => {
-    if (!testing || testingError || !draft.playerStart) return null;
+    if (!testing || mapError || !draft.playerStart) return null;
     return makeStage(draft, draft.playerStart, testWorldId, validNumber(draft.number) ? draft.number : 1);
-  }, [draft, testWorldId, testing, testingError]);
+  }, [draft, testWorldId, testing, mapError]);
 
   function changeDraft(updated: Draft) {
     setDraft(updated);
@@ -181,15 +177,15 @@ export function App() {
             </div>
             <div className="mode" role="group" aria-label="Modo do editor">
               <button type="button" aria-pressed={!testing} onClick={() => setTesting(false)}>Editar</button>
-              <button type="button" aria-pressed={testing} disabled={Boolean(testingError) || saving !== null} onClick={() => setTesting(true)} aria-describedby={!testing && testingError ? 'testing-requirement' : undefined}>Testar fase</button>
+              <button type="button" aria-pressed={testing} disabled={Boolean(mapError) || saving !== null} onClick={() => setTesting(true)} aria-describedby={!testing && mapError ? 'testing-requirement' : undefined}>Testar fase</button>
             </div>
           </div>
-          {testing && stageForTest && PlaytestPanel ? (
+          {testing && stageForTest ? (
             <PlaytestPanel key={boardKey} stage={stageForTest} />
           ) : (
             <fieldset className="board-fieldset" disabled={saving !== null}>
               <BoardEditor key={boardKey} draft={draft} onChange={changeDraft} />
-              {testingError && <p className="hint" id="testing-requirement">Para testar: {testingError}</p>}
+              {mapError && <p className="hint" id="testing-requirement">Para testar: {mapError}</p>}
             </fieldset>
           )}
           <footer className="actions">

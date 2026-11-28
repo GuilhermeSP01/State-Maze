@@ -12,3 +12,14 @@ Abra [o editor local](http://127.0.0.1:5174). O Vite encaminha as requisições 
 Use **Nova fase** para começar ou selecione uma fase publicada ou um rascunho. Na grade, escolha uma peça da paleta e clique na célula que deseja editar. Use **Posição inicial** para marcar um piso como ponto de partida. O redimensionamento aceita de 1 a 100 linhas e colunas.
 
 Você pode salvar rascunhos incompletos e testar uma grade válida antes de escolher o mundo e o número. A publicação exige esses dados e atualiza a versão jogável no próximo build e deploy.
+
+Em **Testar fase**, use o modo manual para jogar com as setas do teclado ou com os botões de direção. Cada deslizamento válido conta como um movimento. No modo automático, **Buscar solução** calcula o mínimo exato e permite reproduzir os deslizamentos. A busca pode ser cancelada e retorna um resultado inconclusivo se atingir o limite de 30 mil estados ou 5 segundos.
+
+O serviço grava rascunhos locais em `server/drafts/` (ignorados pelo Git) e fases publicadas em `packages/stages/maps/`, na raiz do monorepo.
+
+Para verificar o editor:
+
+```sh
+npm run test --workspace=@state-maze/stage-editor
+npm run build --workspace=@state-maze/stage-editor
+```
