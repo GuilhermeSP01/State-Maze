@@ -1,0 +1,213 @@
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import type { StageDefinition } from '@state-maze/stages';
+import { BoardEditor } from './BoardEditor';
+import {
+  loadCatalog, makeStage, newDraft, playtestError, publishStage, saveDraft, toDraft, validNumber,
+  worldTitle, type Catalog, type Draft,
+} from './editor';
+
+const playtestModules = import.meta.glob<{ PlaytestPanel: ComponentType<{ stage: StageDefinition }> }>(
+  './playtest/PlaytestPanel.tsx', { eager: true },
+);
+const PlaytestPanel = playtestModules['./playtest/PlaytestPanel.tsx']?.PlaytestPanel;
+const emptyCatalog: Catalog = { worlds: [], stages: [], drafts: [] };
+const temporaryWorldId = '00000000-0000-4000-8000-000000000000';
+
+function upsert<T extends { id: string }>(items: T[], saved: T): T[] {
+  return items.some(item => item.id === saved.id)
+    ? items.map(item => item.id === saved.id ? saved : item)
+    : [...items, saved];
+}
+
+export function App() {
+  const [catalog, setCatalog] = useState(emptyCatalog);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [catalogError, setCatalogError] = useState('');
+  const [draft, setDraft] = useState(newDraft);
+  const [selection, setSelection] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const [boardKey, setBoardKey] = useState(0);
+  const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState<'draft' | 'stage' | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
+  const inFlight = useRef(false);
+
+  async function refreshCatalog() {
+    setCatalogStatus('loading');
+    try {
+      setCatalog(await loadCatalog());
+      setCatalogStatus('ready');
+    } catch (error) {
+      setCatalogError((error as Error).message);
+      setCatalogStatus('error');
+    }
+  }
+
+  useEffect(() => { void refreshCatalog(); }, []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const mapError = playtestError(draft);
+  const world = catalog.worlds.find(item => item.id === draft.worldId);
+  const publicationError = mapError ?? (
+    !world ? 'Selecione um mundo para publicar.' :
+    !validNumber(draft.number) ? 'Informe um número de fase inteiro e positivo.' : null
+  );
+  const testingError = mapError ?? (PlaytestPanel ? null : 'O modo de teste está indisponível nesta versão.');
+  const testWorldId = world?.id ?? catalog.worlds[0]?.id ?? temporaryWorldId;
+  const stageForTest = useMemo(() => {
+    if (!testing || testingError || !draft.playerStart) return null;
+    return makeStage(draft, draft.playerStart, testWorldId, validNumber(draft.number) ? draft.number : 1);
+  }, [draft, testWorldId, testing, testingError]);
+
+  function changeDraft(updated: Draft) {
+    setDraft(updated);
+    setDirty(true);
+    setMessage(undefined);
+  }
+
+  function open(value: string) {
+    if (value && value === selection) return;
+    if (dirty && !window.confirm('Descartar as alterações que ainda não foram salvas?')) return;
+    const [kind, id] = value.split(':');
+    const storedDraft = catalog.drafts.find(item => item.id === id);
+    const storedStage = catalog.stages.find(item => item.id === id);
+    const next = kind === 'draft' ? storedDraft : storedStage && toDraft(storedStage);
+    setDraft(next ?? newDraft());
+    setSelection(value);
+    setTesting(false);
+    setBoardKey(key => key + 1);
+    setDirty(false);
+    setMessage(undefined);
+  }
+
+  async function save(kind: 'draft' | 'stage') {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(kind);
+    setMessage(undefined);
+    try {
+      if (kind === 'draft') {
+        const saved = await saveDraft(draft);
+        setCatalog(current => ({ ...current, drafts: upsert(current.drafts, saved) }));
+        setDraft(saved);
+        setSelection('draft:' + saved.id);
+        setMessage({ text: 'Rascunho salvo.' });
+      } else {
+        if (publicationError || !world || !draft.playerStart || !validNumber(draft.number)) {
+          throw new Error(publicationError ?? 'Preencha os dados da fase para publicar.');
+        }
+        const saved = await publishStage(makeStage(draft, draft.playerStart, world.id, draft.number));
+        setCatalog(current => ({ ...current, stages: upsert(current.stages, saved) }));
+        setDraft(toDraft(saved));
+        setSelection('stage:' + saved.id);
+        setMessage({ text: 'Fase publicada. A versão jogável será atualizada no próximo build e deploy.' });
+      }
+      setBoardKey(key => key + 1);
+      setDirty(false);
+    } catch (error) {
+      setMessage({ text: (error as Error).message, error: true });
+    } finally {
+      inFlight.current = false;
+      setSaving(null);
+    }
+  }
+
+  function entryLabel(entry: Draft | StageDefinition) {
+    const entryWorld = catalog.worlds.find(item => item.id === entry.worldId);
+    const title = entryWorld ? worldTitle(entryWorld) : 'Sem mundo';
+    return `${title} · ${entry.number === null ? 'Sem número' : 'Fase ' + entry.number}`;
+  }
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="topbar-content">
+          <span className="brand" aria-hidden="true"><i /><i /><i /><i /></span>
+          <div><span className="product">State Maze</span><h1>Editor de fases</h1></div>
+          <button type="button" onClick={() => open('')} disabled={saving !== null}>+ Nova fase</button>
+        </div>
+      </header>
+      <main className="workspace">
+        <aside className="sidebar">
+          <section className="panel library">
+            <h2>Catálogo</h2>
+            <label>Selecionar fase ou rascunho
+              <select value={selection} onChange={event => open(event.target.value)} disabled={catalogStatus !== 'ready' || saving !== null}>
+                <option value="" disabled>Selecione…</option>
+                <optgroup label="Fases publicadas">
+                  {catalog.stages.map(stage => <option key={stage.id} value={'stage:' + stage.id}>{entryLabel(stage)}</option>)}
+                </optgroup>
+                <optgroup label="Rascunhos">
+                  {catalog.drafts.map(entry => <option key={entry.id} value={'draft:' + entry.id}>{entryLabel(entry)} · {entry.id.slice(0, 8)}</option>)}
+                </optgroup>
+              </select>
+            </label>
+            {catalogStatus === 'loading' && <p role="status">Carregando catálogo…</p>}
+            {catalogStatus === 'error' && (
+              <div className="message error"><p role="alert">{catalogError}</p><button type="button" onClick={refreshCatalog}>Tentar novamente</button></div>
+            )}
+          </section>
+          <fieldset className="panel metadata" disabled={testing || saving !== null}>
+            <h2>Dados da fase</h2>
+            <label>Mundo
+              <select value={draft.worldId ?? ''} onChange={event => changeDraft({ ...draft, worldId: event.target.value || null })}>
+                <option value="">Selecione um mundo</option>
+                {draft.worldId && !world && <option value={draft.worldId}>Mundo indisponível</option>}
+                {catalog.worlds.map(item => <option key={item.id} value={item.id}>{worldTitle(item)}</option>)}
+              </select>
+            </label>
+            <label>Número no mundo
+              <input type="number" min="1" step="1" value={draft.number ?? ''} onChange={event => {
+                const number = event.target.valueAsNumber;
+                changeDraft({ ...draft, number: Number.isFinite(number) ? number : null });
+              }} />
+            </label>
+          </fieldset>
+        </aside>
+        <section className="panel stage" aria-label="Fase em edição">
+          <div className="stage-heading">
+            <div>
+              <h2>{selection ? entryLabel(draft) : 'Nova fase'}</h2>
+              <p>{selection.startsWith('stage:') ? 'Fase publicada' : selection ? 'Rascunho' : 'Fase sem salvar'}{dirty && ' · Alterações pendentes'}</p>
+            </div>
+            <div className="mode" role="group" aria-label="Modo do editor">
+              <button type="button" aria-pressed={!testing} onClick={() => setTesting(false)}>Editar</button>
+              <button type="button" aria-pressed={testing} disabled={Boolean(testingError) || saving !== null} onClick={() => setTesting(true)} aria-describedby={!testing && testingError ? 'testing-requirement' : undefined}>Testar fase</button>
+            </div>
+          </div>
+          {testing && stageForTest && PlaytestPanel ? (
+            <PlaytestPanel key={boardKey} stage={stageForTest} />
+          ) : (
+            <fieldset className="board-fieldset" disabled={saving !== null}>
+              <BoardEditor key={boardKey} draft={draft} onChange={changeDraft} />
+              {testingError && <p className="hint" id="testing-requirement">Para testar: {testingError}</p>}
+            </fieldset>
+          )}
+          <footer className="actions">
+            <div className="feedback">
+              {message && <p className={`message ${message.error ? 'error' : 'success'}`} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+              {publicationError && publicationError !== mapError && <p className="hint" id="publication-requirement">{publicationError}</p>}
+            </div>
+            <div className="action-buttons">
+              <button type="button" disabled={catalogStatus !== 'ready' || saving !== null} onClick={() => void save('draft')}>
+                {saving === 'draft' ? 'Salvando…' : 'Salvar rascunho'}
+              </button>
+              <button type="button" className="primary" disabled={catalogStatus !== 'ready' || saving !== null || Boolean(publicationError)} onClick={() => void save('stage')} aria-describedby={publicationError === mapError ? (mapError ? 'testing-requirement' : undefined) : 'publication-requirement'}>
+                {saving === 'stage' ? 'Publicando…' : 'Publicar fase'}
+              </button>
+            </div>
+          </footer>
+        </section>
+      </main>
+    </>
+  );
+}
