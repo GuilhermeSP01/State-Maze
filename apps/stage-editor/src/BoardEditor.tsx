@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import type { Tile } from '@state-maze/stages';
 import { isFloor, mapWidth, resizeMap, tileNames, type Draft } from './editor';
 
@@ -12,12 +12,32 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
   const [columns, setColumns] = useState(String(width || 1));
   const [brush, setBrush] = useState<Brush>(0);
   const [error, setError] = useState('');
+  const [cursor, setCursor] = useState({ row: 0, column: 0 });
+  const activeRow = Math.min(cursor.row, map.length - 1);
+  const activeColumn = Math.min(cursor.column, width - 1);
+
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    let nextRow = row;
+    let nextColumn = column;
+    switch (event.key) {
+      case 'ArrowUp': nextRow = Math.max(0, row - 1); break;
+      case 'ArrowDown': nextRow = Math.min(map.length - 1, row + 1); break;
+      case 'ArrowLeft': nextColumn = Math.max(0, column - 1); break;
+      case 'ArrowRight': nextColumn = Math.min(width - 1, column + 1); break;
+      default: return;
+    }
+    event.preventDefault();
+    const next = event.currentTarget.parentElement?.children[nextRow * width + nextColumn];
+    if (next instanceof HTMLButtonElement) next.focus();
+  }
 
   function resize(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const resized = resizeMap(map, Number(rows), Number(columns));
     const start = playerStart && isFloor(resized[playerStart.row]?.[playerStart.column])
       ? playerStart : null;
+    setCursor({ row: Math.min(cursor.row, resized.length - 1), column: Math.min(cursor.column, mapWidth(resized) - 1) });
     setError('');
     onChange({ ...draft, map: resized, playerStart: start });
   }
@@ -48,11 +68,13 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
         <h2>Grade</h2>
         <span>{map.length} × {width}</span>
       </div>
-      <form className="dimensions" onSubmit={resize}>
-        <label>Linhas<input type="number" min="1" max="100" required value={rows} onChange={event => setRows(event.target.value)} /></label>
-        <label>Colunas<input type="number" min="1" max="100" required value={columns} onChange={event => setColumns(event.target.value)} /></label>
-        <button type="submit">Redimensionar</button>
-      </form>
+      <div className="board-setup">
+        <form className="dimensions" onSubmit={resize}>
+          <label>Linhas<input type="number" min="1" max="100" required value={rows} onChange={event => setRows(event.target.value)} /></label>
+          <label>Colunas<input type="number" min="1" max="100" required value={columns} onChange={event => setColumns(event.target.value)} /></label>
+          <button type="submit">Redimensionar</button>
+        </form>
+      </div>
       <div className="palette" role="group" aria-label="Paleta de peças">
         {tiles.map(tile => (
           <button key={tile} type="button" aria-pressed={brush === tile} onClick={() => setBrush(tile)}>
@@ -66,9 +88,10 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
         </button>
       </div>
       {error && <p className="message error" role="alert">{error}</p>}
+      {width > 0 && <p className="hint" id="board-instructions">Use as setas para navegar pela grade e Enter ou Espaço para aplicar a ferramenta.</p>}
       <div className="board-scroll">
         {width ? (
-          <div className="board" style={{ gridTemplateColumns: `repeat(${width}, var(--cell-size))` }}>
+          <div className="board" role="group" aria-label="Células da fase" aria-describedby="board-instructions" style={{ gridTemplateColumns: `repeat(${width}, var(--cell-size))` }}>
             {map.flatMap((line, row) => Array.from({ length: width }, (_, column) => {
               const tile = line[column];
               const label = tileNames[tile] ?? (column < line.length ? 'Peça inválida' : 'Célula ausente');
@@ -79,6 +102,9 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
                   key={`${row}:${column}`}
                   className={`cell tile-${tile}`}
                   aria-label={`Linha ${row + 1}, coluna ${column + 1}, ${label}${atStart ? ', posição inicial' : ''}`}
+                  tabIndex={row === activeRow && column === activeColumn ? 0 : -1}
+                  onFocus={() => setCursor({ row, column })}
+                  onKeyDown={event => moveFocus(event, row, column)}
                   onClick={() => paint(row, column)}
                 >
                   {atStart && <span className="start-marker" aria-hidden="true" />}

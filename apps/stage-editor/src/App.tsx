@@ -129,7 +129,9 @@ export function App() {
         <div className="topbar-content">
           <span className="brand" aria-hidden="true"><i /><i /><i /><i /></span>
           <div><span className="product">State Maze</span><h1>Editor de fases</h1></div>
-          <button type="button" onClick={() => open('')} disabled={saving !== null}>+ Nova fase</button>
+          <div className="topbar-actions">
+            <button type="button" onClick={() => open('')} disabled={saving !== null}>+ Nova fase</button>
+          </div>
         </div>
       </header>
       <main className="workspace">
@@ -147,33 +149,41 @@ export function App() {
                 </optgroup>
               </select>
             </label>
-            {catalogStatus === 'loading' && <p role="status">Carregando catálogo…</p>}
+            {catalogStatus === 'loading' && <p className="hint" role="status">Carregando catálogo…</p>}
+            {catalogStatus === 'ready' && !catalog.stages.length && !catalog.drafts.length && (
+              <p className="hint">Ainda não há fases publicadas ou rascunhos.</p>
+            )}
             {catalogStatus === 'error' && (
               <div className="message error"><p role="alert">{catalogError}</p><button type="button" onClick={refreshCatalog}>Tentar novamente</button></div>
             )}
           </section>
-          <fieldset className="panel metadata" disabled={testing || saving !== null}>
-            <h2>Dados da fase</h2>
-            <label>Mundo
-              <select value={draft.worldId ?? ''} onChange={event => changeDraft({ ...draft, worldId: event.target.value || null })}>
-                <option value="">Selecione um mundo</option>
-                {draft.worldId && !world && <option value={draft.worldId}>Mundo indisponível</option>}
-                {catalog.worlds.map(item => <option key={item.id} value={item.id}>{worldTitle(item)}</option>)}
-              </select>
-            </label>
-            <label>Número no mundo
-              <input type="number" min="1" step="1" value={draft.number ?? ''} onChange={event => {
-                const number = event.target.valueAsNumber;
-                changeDraft({ ...draft, number: Number.isFinite(number) ? number : null });
-              }} />
-            </label>
-          </fieldset>
+          <section className="panel metadata" aria-labelledby="stage-metadata">
+            <h2 id="stage-metadata">Dados da fase</h2>
+            <fieldset className="metadata-fields" aria-labelledby="stage-metadata" disabled={testing || saving !== null}>
+              <label>Mundo
+                <select value={draft.worldId ?? ''} onChange={event => changeDraft({ ...draft, worldId: event.target.value || null })}>
+                  <option value="">Selecione um mundo</option>
+                  {draft.worldId && !world && <option value={draft.worldId}>Mundo indisponível</option>}
+                  {catalog.worlds.map(item => <option key={item.id} value={item.id}>{worldTitle(item)}</option>)}
+                </select>
+              </label>
+              <label>Número no mundo
+                <input type="number" min="1" step="1" value={draft.number ?? ''} onChange={event => {
+                  const number = event.target.valueAsNumber;
+                  changeDraft({ ...draft, number: Number.isFinite(number) ? number : null });
+                }} />
+              </label>
+            </fieldset>
+          </section>
         </aside>
         <section className="panel stage" aria-label="Fase em edição">
           <div className="stage-heading">
             <div>
               <h2>{selection ? entryLabel(draft) : 'Nova fase'}</h2>
-              <p>{selection.startsWith('stage:') ? 'Fase publicada' : selection ? 'Rascunho' : 'Fase sem salvar'}{dirty && ' · Alterações pendentes'}</p>
+              <p className="stage-status" role="status">
+                {selection.startsWith('stage:') ? 'Fase publicada' : selection ? 'Rascunho' : 'Fase sem salvar'}
+                {dirty && <span className="pending">Alterações pendentes</span>}
+              </p>
             </div>
             <div className="mode" role="group" aria-label="Modo do editor">
               <button type="button" aria-pressed={!testing} onClick={() => setTesting(false)}>Editar</button>
