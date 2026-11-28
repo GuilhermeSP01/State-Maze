@@ -1,0 +1,68 @@
+.stage-playtest {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.stage-playtest p {
+  margin: 0;
+}
+
+.stage-playtest__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.stage-playtest__controls button {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.65rem;
+}
+
+.stage-playtest__controls button[aria-pressed='true'] {
+  background: #164e63;
+  border-color: #164e63;
+  color: #fff;
+}
+
+.stage-playtest__board {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.stage-playtest__board table {
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+
+.stage-playtest__board td {
+  box-sizing: border-box;
+  width: 1.6rem;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
+  background: #e2e8f0;
+}
+
+.stage-playtest__board td[data-tile='1'] {
+  background: #5eead4;
+}
+
+.stage-playtest__board td[data-tile='2'] {
+  background: #334155;
+}
+
+.stage-playtest__player {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: #172554;
+}
+
+.stage-playtest__solutions {
+  align-items: end;
+}

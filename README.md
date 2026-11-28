@@ -23,6 +23,7 @@ npm run preview
 ## Structure
 
 - `apps/game`: React app with Vite and Capacitor configuration.
+- `apps/stage-editor`: local web editor for authoring, testing, and publishing stages. See the [editor setup](apps/stage-editor/README.md).
 - `packages/stages`: shared world and stage contracts, TypeScript types, and initial maps.
 - `packages/game-core`: framework-independent game state, movement rules, and unit tests.
 - `tools`: future development tools.
@@ -30,7 +31,7 @@ npm run preview
 
 ## Stages
 
-The `@state-maze/stages` package defines the format shared by the game, the future stage editor, and the stage analyzer:
+The `@state-maze/stages` package defines the format shared by the game and the stage editor:
 
 - `packages/stages/stage.schema.json`: JSON Schema contract, draft 2020-12.
 - `packages/stages/world.schema.json`: world contract with UUID identity and localized titles.
@@ -44,9 +45,9 @@ The initial definition is read-only in the TypeScript types. Each new attempt co
 
 The starting tile does not toggle when the player leaves it. Each floor tile the player enters toggles between 0 and 1, and victory is checked at the end of a move. Stage 1 contains the corridor `1 0 0`, surrounded by walls, with the player on the first floor tile; sliding right completes the stage.
 
-The schema serves as a contract. The stage editor will be responsible for producing valid maps; there is no additional validation during loading or in CI. The game page creates an independent in-memory attempt from the stage definition.
+The editor validates maps before publication. The game page creates an independent in-memory attempt from the stage definition.
 
-World and map filenames match their UUIDs. A stage explicitly references its world through `worldId`; folders do not determine membership. World titles are keyed by language code, with a required English title as fallback. The editor or future persistence layer is responsible for world references and unique stage numbers; the game adds no validation layer.
+World and map filenames match their UUIDs. A stage explicitly references its world through `worldId`; folders do not determine membership. World titles are keyed by language code, with a required English title as fallback. The editor validates world references and unique stage numbers.
 
 The main menu groups stages by their explicit `worldId` and sorts each group by `number`. World titles use the active language, then its base language, then English. Stage links use `#/stage/<stage-uuid>`; display numbers and world titles can change without changing those links.
 
@@ -58,7 +59,7 @@ Use the arrow keys or swipe the board to slide until a wall or map boundary. Eac
 
 Keyboard auto-repeat is ignored. Each swipe (touch, pen, or mouse) issues one command as soon as it travels at least 24 CSS pixels along a dominant axis. Taps, equal-axis diagonals, and gestures canceled before reaching that threshold do not move the player. Browser touch scrolling is disabled only on the active board. Movement is animated at 65 milliseconds per entered tile, timed from the start of the command. The player travels continuously, and each floor toggles on arrival. One direction can be buffered during a slide: the latest keyboard or swipe command replaces the previous buffered command and runs when the current slide ends. The buffer is cleared when opening the menu, restarting, leaving the stage, or completing the stage. A blocked buffered direction is discarded. Completion is displayed only after the animation ends. Restarting or leaving the stage cancels the current animation. The system reduced-motion preference uses the immediate final state instead. Move counters, saved progress, and automatic stage advancement are not included.
 
-Run the game rule tests with `npm test`. The core exposes `planMove()` with the final state and ordered path; the React animation presents that path without changing the rules. The `@state-maze/game-core` package has no React or browser dependencies and can also be used by a future stage analyzer.
+Run the repository tests with `npm test`. The core exposes `planMove()` with the final state and ordered path. The game uses that path for animation, and the editor uses the same rules for manual playtesting and automatic search.
 
 ## Localization
 
