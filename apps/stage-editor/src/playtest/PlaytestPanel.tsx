@@ -4,7 +4,7 @@ import type { StageDefinition } from '@state-maze/stages';
 import { directions, type SearchLimits, type SearchProgress, type SearchResult, type SolverMessage } from './solver';
 import './playtest.css';
 
-const limits: SearchLimits = { maxStates: 30_000, maxMilliseconds: 5_000 };
+const limits: SearchLimits = { maxStates: 30_000, maxMilliseconds: 5_000, maxSolutions: 8 };
 const controls = {
   up: { key: 'ArrowUp', icon: '↑', label: 'Cima' },
   down: { key: 'ArrowDown', icon: '↓', label: 'Baixo' },
@@ -31,11 +31,22 @@ function slide(attempt: Attempt, direction: Direction): Attempt {
 function searchStatus(search: Search): string {
   switch (search.status) {
     case 'running': {
-      const { explored, discovered, depth } = search.progress;
-      return `Buscando… ${explored} estados explorados, ${discovered} descobertos, profundidade ${depth}.`;
+      const { explored, discovered, depth, solutions } = search.progress;
+      const progress = `${explored} estados ou caminhos explorados, ${discovered} descobertos, profundidade ${depth}.`;
+      return solutions
+        ? `Mínimo exato de deslizamentos: ${solutions[0].length}. Buscando alternativas… Soluções encontradas: ${solutions.length}. ${progress}`
+        : `Buscando o mínimo… ${progress}`;
     }
-    case 'solved':
-      return `Mínimo exato de deslizamentos: ${search.moves.length}.`;
+    case 'solved': {
+      const outcome = {
+        exhausted: search.solutions.length === 1 ? 'Única solução sem ciclos.' : 'Busca de alternativas concluída.',
+        states: 'Busca de alternativas interrompida pelo limite de estados e caminhos.',
+        time: 'Busca de alternativas interrompida pelo limite de tempo.',
+        cap: 'Limite de soluções atingido.',
+        cancelled: 'Busca de alternativas cancelada.',
+      };
+      return `Mínimo exato de deslizamentos: ${search.solutions[0].length}. ${outcome[search.alternatives]}`;
+    }
     case 'unsolvable':
       return 'Fase insolúvel. Todos os estados alcançáveis foram explorados.';
     case 'inconclusive':
@@ -63,8 +74,10 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
   const [manual, setManual] = useState(() => startAttempt(stage));
   const [replay, setReplay] = useState(() => startAttempt(stage));
   const [playing, setPlaying] = useState(false);
+  const [selected, setSelected] = useState(0);
   const [search, setSearch] = useState<Search>({ status: 'idle' });
   const workerRef = useRef<Worker | null>(null);
+  const moves = search.status === 'solved' ? search.solutions[selected] : undefined;
 
   useEffect(() => () => {
     workerRef.current?.terminate();
@@ -72,15 +85,15 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
   }, []);
 
   useEffect(() => {
-    if (!playing || mode !== 'automatic' || search.status !== 'solved') return;
-    const direction = search.moves[replay.slides];
+    if (!playing || mode !== 'automatic' || moves === undefined) return;
+    const direction = moves[replay.slides];
     if (direction === undefined) return;
     const timer = setTimeout(() => {
       setReplay(slide(replay, direction));
-      if (replay.slides + 1 === search.moves.length) setPlaying(false);
+      if (replay.slides + 1 === moves.length) setPlaying(false);
     }, 350);
     return () => clearTimeout(timer);
-  }, [mode, playing, replay, search]);
+  }, [mode, moves, playing, replay]);
 
   function stopSearch() {
     workerRef.current?.terminate();
@@ -91,7 +104,8 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
     stopSearch();
     setPlaying(false);
     setReplay(startAttempt(stage));
-    setSearch({ status: 'running', progress: { explored: 0, discovered: 1, depth: 0 } });
+    setSelected(0);
+    setSearch({ status: 'running', progress: { explored: 0, discovered: 0, depth: 0, solutions: null } });
     try {
       const worker = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' });
       workerRef.current = worker;
@@ -187,21 +201,44 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
       ) : (
         <>
           <div className="stage-playtest__controls">
-            <button type="button" onClick={startSearch} disabled={search.status === 'running'}>Buscar solução</button>
+            <button type="button" onClick={startSearch} disabled={search.status === 'running'}>Buscar soluções</button>
             {search.status === 'running' && (
               <button type="button" onClick={() => {
                 stopSearch();
-                setSearch({ status: 'cancelled' });
+                setSearch((current) => {
+                  if (current.status !== 'running') return current;
+                  const { solutions } = current.progress;
+                  return solutions
+                    ? { status: 'solved', solutions, alternatives: 'cancelled' }
+                    : { status: 'cancelled' };
+                });
               }}>Cancelar busca</button>
-            )}
-            {search.status === 'solved' && (
-              <button type="button" disabled={playing} onClick={() => {
-                setReplay(startAttempt(stage));
-                setPlaying(true);
-              }}>Reproduzir solução</button>
             )}
           </div>
           <p role="status">{searchStatus(search)}</p>
+          {search.status === 'solved' && (
+            <div className="stage-playtest__controls stage-playtest__solutions">
+              <label>
+                Solução
+                <select value={selected} onChange={(event) => {
+                  setPlaying(false);
+                  setReplay(startAttempt(stage));
+                  setSelected(Number(event.target.value));
+                }}>
+                  {search.solutions.map((solution, index) => (
+                    <option key={index} value={index}>
+                      {index + 1} · {solution.length} {solution.length === 1 ? 'deslizamento' : 'deslizamentos'}
+                      {solution.length === search.solutions[0].length ? ' · mínima' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" disabled={playing} onClick={() => {
+                setReplay(startAttempt(stage));
+                setPlaying(true);
+              }}>Reproduzir solução selecionada</button>
+            </div>
+          )}
         </>
       )}
     </section>

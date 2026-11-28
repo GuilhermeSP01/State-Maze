@@ -62,3 +62,7 @@
   border-radius: 50%;
   background: #172554;
 }
+
+.stage-playtest__solutions {
+  align-items: end;
+}
