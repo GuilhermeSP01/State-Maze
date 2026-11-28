@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStorage } from './storage.mjs';
-import { isUuid, RequestError, validateDraft, validateStage } from './validation.mjs';
+import { isUuid, RequestError, validateDraft, validateStage, validateWorld } from './validation.mjs';
 
 const maxBodyBytes = 1024 * 1024;
 
@@ -47,7 +47,7 @@ export function createEditorServer({
         return;
       }
 
-      const route = /^\/api\/editor\/(drafts|stages)\/([^/]*)$/.exec(path);
+      const route = /^\/api\/editor\/(drafts|stages|worlds)\/([^/]*)$/.exec(path);
       if (request.method !== 'PUT' || !route) {
         throw new RequestError(404, 'Rota não encontrada.');
       }
@@ -61,6 +61,9 @@ export function createEditorServer({
       if (collection === 'drafts') {
         validateDraft(value, id);
         sendJson(response, 200, await storage.saveDraft(value));
+      } else if (collection === 'worlds') {
+        validateWorld(value, id);
+        sendJson(response, 201, await storage.createWorld(value));
       } else {
         validateStage(value, id);
         sendJson(response, 200, await storage.publishStage(value));

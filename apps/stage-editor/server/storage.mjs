@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promises';
+import { link, mkdir, open, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { isUuid, RequestError, validateDraft, validateStage, validateWorld } from './validation.mjs';
 
@@ -43,7 +43,7 @@ async function readDefinitions(directory, validate, { optional = false } = {}) {
   return definitions;
 }
 
-async function writeDefinition(directory, definition) {
+async function writeDefinition(directory, definition, { createOnly = false } = {}) {
   await checkDirectory(directory);
   const temporary = join(directory, `.${randomUUID()}.tmp`);
   const file = await open(temporary, 'wx');
@@ -54,10 +54,22 @@ async function writeDefinition(directory, definition) {
     } finally {
       await file.close();
     }
-    await rename(temporary, join(directory, `${definition.id}.json`));
-  } catch (error) {
+    const destination = join(directory, `${definition.id}.json`);
+    if (createOnly) {
+      try {
+        // Publish the complete file atomically without replacing an existing entry.
+        await link(temporary, destination);
+      } catch (error) {
+        if (error.code === 'EEXIST') {
+          throw new RequestError(409, 'Já existe um mundo com esse identificador.');
+        }
+        throw error;
+      }
+    } else {
+      await rename(temporary, destination);
+    }
+  } finally {
     await rm(temporary, { force: true });
-    throw error;
   }
 }
 
@@ -95,6 +107,17 @@ export function createStorage({ stagesDirectory, draftsDirectory }) {
         checkId(await readDrafts(), draft.id);
         await writeDefinition(draftsDirectory, draft);
         return draft;
+      });
+    },
+
+    createWorld(world) {
+      return serializeWrite(async () => {
+        const worlds = await readWorlds();
+        if (worlds.some(({ id }) => id.toLowerCase() === world.id.toLowerCase())) {
+          throw new RequestError(409, 'Já existe um mundo com esse identificador.');
+        }
+        await writeDefinition(worldsDirectory, world, { createOnly: true });
+        return world;
       });
     },
 

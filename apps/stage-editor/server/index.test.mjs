@@ -12,6 +12,7 @@ const world = {
   title: { en: 'Test world', 'pt-BR': 'Mundo de teste' },
 };
 const otherWorld = { ...world, id: 'b192b1f0-89a1-463a-b3fd-02f61817cba9' };
+const newWorld = { ...world, id: 'c1af65b5-c69b-46a3-b380-d6b94256fed0' };
 const existingStage = {
   schemaVersion: 2,
   id: '88d74bf2-d913-4fbd-8244-8a0234d6318c',
@@ -63,7 +64,7 @@ async function setup(t) {
       close,
     };
   }
-  return { root, draftsDirectory, maps, start };
+  return { root, draftsDirectory, maps, worlds, start };
 }
 
 function expectError(response, status) {
@@ -133,6 +134,58 @@ test('serializes competing publications and allows the same number in another wo
   const moved = { ...loser, worldId: otherWorld.id };
   assert.deepEqual(await server.put(`stages/${moved.id}`, moved), { status: 200, body: moved });
   assert.deepEqual((await readdir(maps)).sort(), [existingStage, winner, moved].map(({ id }) => `${id}.json`).sort());
+});
+
+test('creates a localized world, persists it across restart and accepts publication in it', async (t) => {
+  const { worlds, start } = await setup(t);
+  const server = await start();
+  assert.deepEqual(await server.put(`worlds/${newWorld.id}`, newWorld), {
+    status: 201, body: newWorld,
+  });
+  assert.deepEqual((await server.catalog()).body.worlds, [world, otherWorld, newWorld]);
+  assert.deepEqual(JSON.parse(await readFile(join(worlds, `${newWorld.id}.json`), 'utf8')), newWorld);
+  const stage = { ...newStage, worldId: newWorld.id, number: existingStage.number };
+  assert.deepEqual(await server.put(`stages/${stage.id}`, stage), { status: 200, body: stage });
+  await server.close();
+
+  const restarted = await start();
+  assert.deepEqual(await restarted.catalog(), {
+    status: 200,
+    body: { worlds: [world, otherWorld, newWorld], stages: [existingStage, stage], drafts: [] },
+  });
+});
+
+test('rejects invalid world definitions without writing', async (t) => {
+  const { worlds, start } = await setup(t);
+  const server = await start();
+  for (const patch of [
+    { id: world.id }, { schemaVersion: 2 }, { extra: true }, { title: [] },
+    { title: { 'pt-BR': 'Sem inglês' } }, { title: { en: '' } },
+    { title: { en: 'English', 'pt-BR': '' } }, { title: { en: 'English', 'pt-BR': 2 } },
+  ]) {
+    expectError(await server.put(`worlds/${newWorld.id}`, { ...newWorld, ...patch }), 400);
+  }
+  expectError(await server.put('worlds/..%2Fmaps%2Ftarget', newWorld), 400);
+  assert.deepEqual((await readdir(worlds)).sort(), [world, otherWorld].map(({ id }) => `${id}.json`));
+});
+
+test('rejects duplicate UUIDs without overwriting, including concurrent creates', async (t) => {
+  const { worlds, start } = await setup(t);
+  const server = await start();
+  for (const id of [world.id, world.id.toUpperCase()]) {
+    expectError(await server.put(`worlds/${id}`, { ...newWorld, id }), 409);
+  }
+  assert.equal(await readFile(join(worlds, `${world.id}.json`), 'utf8'), JSON.stringify(world));
+
+  const contenders = [
+    { ...newWorld, title: { en: 'First title' } },
+    { ...newWorld, title: { en: 'Second title' } },
+  ];
+  const results = await Promise.all(contenders.map(value => server.put(`worlds/${value.id}`, value)));
+  assert.deepEqual(results.map(({ status }) => status).sort(), [201, 409]);
+  const winner = results.find(({ status }) => status === 201).body;
+  assert.deepEqual((await server.catalog()).body.worlds, [world, otherWorld, winner]);
+  assert.deepEqual((await readdir(worlds)).sort(), [world, otherWorld, winner].map(({ id }) => `${id}.json`));
 });
 
 test('returns a storage error for corrupt data and refuses a symlinked draft directory', async (t) => {

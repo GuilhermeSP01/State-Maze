@@ -71,8 +71,8 @@ export function validateStage(value, id) {
 // Keep these field checks aligned with packages/stages/world.schema.json.
 export function validateWorld(value, id) {
   if (!hasFields(value, ['schemaVersion', 'id', 'title']) || value.schemaVersion !== 1
-    || value.id !== id || !isRecord(value.title) || !Object.hasOwn(value.title, 'en')
+    || value.id !== id || !isUuid(value.id) || !isRecord(value.title) || !Object.hasOwn(value.title, 'en')
     || !Object.values(value.title).every((title) => typeof title === 'string' && title.length > 0)) {
-    throw new Error('Definição de mundo inválida.');
+    throw new RequestError(400, 'Definição de mundo inválida ou identificador diferente do informado na URL.');
   }
 }
