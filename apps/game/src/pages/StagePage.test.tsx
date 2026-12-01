@@ -53,6 +53,16 @@ afterEach(async () => {
 
 describe('stage navigation', () => {
   it('advances on demand, disables the action on the last stage and restores catalog focus', async () => {
+    const stageIds = new Set([
+      '88d74bf2-d913-4fbd-8244-8a0234d6318c',
+      '890573bc-397d-49a1-b5ec-972b8cd0116c',
+      'e48f718a-6381-455c-9434-cdf69d72ba46',
+    ]);
+    const listStages = stages.listStages;
+    vi.spyOn(stages, 'listStages').mockImplementation(async () =>
+      (await listStages()).filter(({ id }) => stageIds.has(id)),
+    );
+
     await click('.mode-campaign');
     await click('.catalog-stage');
     expect(container.textContent).not.toContain('Deixe todas as casas amarelas.');
