@@ -210,3 +210,26 @@ it('animates switch effects, portal jumps and deflections in travel order', asyn
   await act(() => session.restart());
   expect(session.game?.doorGroups.A).toBe(false);
 });
+
+it('keeps the player within the open half of a corner when its exit is blocked', async () => {
+  await render(true, {
+    ...stage,
+    playerStart: { row: 0, column: 0 },
+    map: [
+      [1, { kind: 'corner', corner: 'ne', floor: 0 }, 2],
+      [0, 2, 2],
+    ],
+  });
+  await act(() => session.move('right'));
+  await advance(65);
+  expect(session.game?.player).toEqual({ row: 0, column: 1 });
+  expect(session.game?.map[0][1]).toEqual({ kind: 'corner', corner: 'ne', floor: 1 });
+  expect(session.visualPosition?.row).toBeGreaterThan(0);
+  expect(session.visualPosition?.column).toBeLessThan(1);
+  const rest = session.visualPosition;
+
+  await act(() => session.move('left'));
+  expect(session.visualPosition).toEqual(rest);
+  await finishMove();
+  expect(session.visualPosition).toEqual({ row: 0, column: 0 });
+});

@@ -5,6 +5,16 @@ import type { Position, StageDefinition, Tile } from '@state-maze/stages';
 
 const millisecondsPerTile = 65;
 
+function restingPosition(position: Position, map: GameState['map']): Position {
+  const tile = map[position.row][position.column];
+  if (typeof tile !== 'object' || tile.kind !== 'corner') return position;
+  // Center the player within the open half, clear of both the bevel and the board edge.
+  return {
+    row: position.row + (tile.corner[0] === 'n' ? 0.21 : -0.21),
+    column: position.column + (tile.corner[1] === 'w' ? 0.21 : -0.21),
+  };
+}
+
 export type PlayerReaction = {
   phase: 'idle' | 'slide' | 'impact' | 'blocked' | 'win';
   direction: Direction;
@@ -50,7 +60,7 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
     setReaction(idle);
     const game = stage ? createGameState(stage) : null;
     currentGame.current = game;
-    setView({ game, visualPosition: game?.player ?? null, isAnimating: false, moveCount: 0 });
+    setView({ game, visualPosition: game && restingPosition(game.player, game.map), isAnimating: false, moveCount: 0 });
   }, [stage, cancel]);
 
   useEffect(() => {
@@ -88,7 +98,7 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
       currentGame.current = plan.state;
       setView(previous => ({
         game: plan.state,
-        visualPosition: plan.state.player,
+        visualPosition: restingPosition(plan.state.player, plan.state.map),
         isAnimating: false,
         moveCount: previous.moveCount + 1,
       }));
@@ -100,7 +110,12 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
     }
 
     moving.current = true;
-    setView(previous => ({ ...previous, game: initial, visualPosition: initial.player, isAnimating: true }));
+    setView(previous => ({
+      ...previous,
+      game: initial,
+      visualPosition: restingPosition(initial.player, initial.map),
+      isAnimating: true,
+    }));
     let arrived = 0;
     let map = initial.map;
     const origin = initial.player;
@@ -142,12 +157,14 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
         setReaction(current => ({ ...current, direction: travel, gaze: pendingDirection.current ?? travel }));
       }
       const fraction = step.teleport ? 0 : progress - reached;
+      const from = restingPosition(previous, map);
+      const to = restingPosition(next, map);
       setView(view => ({
         ...view,
         game: { map, player: previous, completed: false, doorGroups: steps[reached - 1]?.doorGroups ?? initialDoors },
         visualPosition: {
-          row: previous.row + (next.row - previous.row) * fraction,
-          column: previous.column + (next.column - previous.column) * fraction,
+          row: from.row + (to.row - from.row) * fraction,
+          column: from.column + (to.column - from.column) * fraction,
         },
         isAnimating: true,
       }));

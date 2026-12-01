@@ -1,4 +1,4 @@
-import { createGameState, planMove, type Direction, type GameState } from '@state-maze/game-core';
+import { createGameState, floorState, planMove, type Direction, type GameState } from '@state-maze/game-core';
 import type { StageDefinition } from '@state-maze/stages';
 
 export const directions = ['up', 'down', 'left', 'right'] as const satisfies readonly Direction[];
@@ -30,7 +30,7 @@ type Node = {
 };
 
 function stateKey({ player, map, doorGroups }: GameState): string {
-  const floors = map.map(row => row.map(tile => tile === 0 ? '0' : tile === 1 ? '1' : '-').join('')).join('/');
+  const floors = map.map(row => row.map(tile => floorState(tile) ?? '-').join('')).join('/');
   const openGroups = Object.keys(doorGroups).filter(group => doorGroups[group]).sort().join(',');
   return `${player.row},${player.column}:${floors}:${openGroups}`;
 }

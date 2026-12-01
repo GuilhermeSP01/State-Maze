@@ -28,6 +28,9 @@ export function isTile(tile) {
       return fields === 2 && Object.hasOwn(tile, 'orientation') && ['/', '\\'].includes(tile.orientation);
     case 'oneWay':
       return fields === 2 && Object.hasOwn(tile, 'direction') && ['up', 'down', 'left', 'right'].includes(tile.direction);
+    case 'corner':
+      return fields === 3 && Object.hasOwn(tile, 'corner') && ['nw', 'ne', 'sw', 'se'].includes(tile.corner)
+        && Object.hasOwn(tile, 'floor') && ['neutral', 0, 1].includes(tile.floor);
     default:
       return false;
   }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createGameState, planMove, type Direction, type GameState } from '@state-maze/game-core';
 import type { StageDefinition } from '@state-maze/stages';
 import { directions, type SearchLimits, type SearchProgress, type SearchResult, type SolverMessage } from './solver';
-import { SpecialTileMark, tileDescription } from '../BoardEditor';
+import { SpecialTileSurface, tileDescription } from '../BoardEditor';
 import './playtest.css';
 
 const limits: SearchLimits = { maxStates: 30_000, maxMilliseconds: 5_000, maxSolutions: 8 };
@@ -171,7 +171,7 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
                   const description = tileDescription(tile, game.doorGroups);
                   return (
                     <td key={column} data-tile={special ? tile.kind : tile} aria-label={player ? `Jogador, ${description}` : description}>
-                      {special && <SpecialTileMark tile={tile} doors={game.doorGroups} />}
+                      {special && <SpecialTileSurface tile={tile} doors={game.doorGroups} />}
                       {player && <span className="stage-playtest__player" aria-hidden="true" />}
                     </td>
                   );

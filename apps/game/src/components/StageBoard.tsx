@@ -1,11 +1,12 @@
 import type { CSSProperties, Ref } from 'react';
 import type { Position } from '@state-maze/stages';
 import { isDoorOpen, type Direction, type GameState } from '@state-maze/game-core';
-import { groupColor, tileMark } from '@state-maze/game-core/tileAppearance';
+import { groupColor, tileAppearance, tileMark } from '@state-maze/game-core/tileAppearance';
 import { useTranslation } from 'react-i18next';
 import type { PlayerReaction } from '../hooks/useAnimatedGame';
 import { usePlayerControls } from '../hooks/usePlayerControls';
 import BoardLighting, { type LightingOptions } from './BoardLighting';
+import '@state-maze/game-core/tile-appearance.css';
 import './StageBoard.css';
 
 const tileLabels = {
@@ -31,6 +32,7 @@ export default function StageBoard({
 }: StageBoardProps) {
   const { t } = useTranslation();
   const inputHandlers = usePlayerControls(onMove, !disabled);
+  const playerTile = game.map[game.player.row][game.player.column];
 
   return (
     <div
@@ -42,8 +44,7 @@ export default function StageBoard({
       aria-label={t('board.label', { number: stageNumber })}
       style={{
         gridTemplateColumns: `repeat(${game.map[0].length}, minmax(0, 1fr))`,
-        '--columns': game.map[0].length,
-      } as CSSProperties}
+      }}
       {...inputHandlers}
     >
       {game.map.map((row, rowIndex) => (
@@ -55,7 +56,12 @@ export default function StageBoard({
             const group = special && 'group' in tile ? tile.group : undefined;
             const mark = special ? tileMark(tile, game.doorGroups) : '';
             const closedDoor = special && tile.kind === 'door' && !isDoorOpen(game.doorGroups, tile.group);
-            const label = special
+            const label = special && tile.kind === 'corner'
+              ? t('board.corner', {
+                corner: t(`board.corners.${tile.corner}`),
+                floor: t(tile.floor === 'neutral' ? 'board.neutral' : tileLabels[tile.floor]),
+              })
+              : special
               ? t(`board.${tile.kind === 'door' ? (closedDoor ? 'doorClosed' : 'doorOpen') : tile.kind}`, { group, mark })
               : t(tileLabels[tile], { context: hasPlayer ? 'player' : undefined });
 
@@ -63,15 +69,20 @@ export default function StageBoard({
               <div
                 className="stage-tile"
                 data-tile={special ? tile.kind : tile}
-                data-closed-door={closedDoor || undefined}
                 role="cell"
                 aria-label={special && hasPlayer ? t('board.withPlayer', { tile: label }) : label}
                 key={columnIndex}
               >
                 {special && (
-                  <span className="stage-tile-mark" aria-hidden="true" title={group} style={group ? { color: groupColor(group) } : undefined}>
-                    {mark}
-                    {group && <small>{group}</small>}
+                  <span
+                    className="special-tile"
+                    {...tileAppearance(tile, game.doorGroups)}
+                    aria-hidden="true"
+                    title={group}
+                    style={group ? { '--tile-group-color': groupColor(group) } as CSSProperties : undefined}
+                  >
+                    {group && <small className="special-tile-group">{group}</small>}
+                    {tile.kind === 'deflector' && <span className="special-tile-legacy">{tile.orientation}</span>}
                   </span>
                 )}
               </div>
@@ -94,7 +105,7 @@ export default function StageBoard({
           className="player-body"
           data-phase={reaction.phase}
           data-direction={reaction.direction}
-          data-lit={game.map[game.player.row][game.player.column] === 1}
+          data-lit={playerTile === 1 || (typeof playerTile === 'object' && playerTile.kind === 'corner' && playerTile.floor === 1)}
         >
           <span className="player-eyes" data-gaze={reaction.gaze} />
         </span>

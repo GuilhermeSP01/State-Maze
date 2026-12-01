@@ -54,6 +54,13 @@
     "brake": "Freio",
     "portal": "Portal {{group}}",
     "deflector": "Defletor {{mark}}",
+    "corner": "Defletor, parede no canto {{corner}}, {{floor}}",
+    "corners": {
+      "nw": "superior esquerdo",
+      "ne": "superior direito",
+      "sw": "inferior esquerdo",
+      "se": "inferior direito"
+    },
     "oneWay": "Piso de mão única {{mark}}",
     "switch": "Interruptor {{group}}",
     "doorOpen": "Porta {{group}}, aberta",

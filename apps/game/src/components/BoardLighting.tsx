@@ -1,8 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { WallCorner } from '@state-maze/stages';
 import { isDoorOpen, type GameState } from '@state-maze/game-core';
 import fragmentSource from './board-lighting.frag?raw';
 
 export type LightingOptions = { penumbra: boolean; bloom: boolean };
+
+// Codes 8–19 describe the wall corner first and the floor material second.
+const cornerBase: Record<WallCorner, number> = { nw: 8, ne: 11, sw: 14, se: 17 };
 
 const vertexSource = `#version 300 es
 void main() {
@@ -45,6 +49,7 @@ function createRenderer(canvas: HTMLCanvasElement) {
   const resolution = gl.getUniformLocation(program, 'resolution');
   const penumbra = gl.getUniformLocation(program, 'penumbra');
   const bloom = gl.getUniformLocation(program, 'bloom');
+  const hasCorners = gl.getUniformLocation(program, 'hasCorners');
 
   return {
     draw(map: GameState['map'], doorGroups: GameState['doorGroups'], options: LightingOptions) {
@@ -61,14 +66,19 @@ function createRenderer(canvas: HTMLCanvasElement) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, Uint8Array.from(map.flat(), tile => {
+      const tileCodes = Uint8Array.from(map.flat(), tile => {
         if (typeof tile === 'number') return tile;
+        if (tile.kind === 'corner') return cornerBase[tile.corner] + (tile.floor === 'neutral' ? 2 : tile.floor);
+        if (tile.kind === 'neutral') return 5;
         return tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group) ? 4 : 3;
-      }));
+      });
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, tileCodes);
       gl.uniform2f(resolution, width, height);
       gl.uniform1i(penumbra, Number(options.penumbra));
       gl.uniform1i(bloom, Number(options.bloom));
+      gl.uniform1i(hasCorners, Number(tileCodes.some(code => code >= 8)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      canvas.dataset.rendered = 'true';
     },
     dispose() {
       gl.deleteTexture(texture);

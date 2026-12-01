@@ -176,6 +176,16 @@
               ]
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "corner", "floor"],
+          "properties": {
+            "kind": { "const": "corner" },
+            "corner": { "enum": ["nw", "ne", "sw", "se"] },
+            "floor": { "enum": ["neutral", 0, 1] }
+          }
         }
       ]
     }

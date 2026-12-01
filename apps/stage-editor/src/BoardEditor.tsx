@@ -1,12 +1,13 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import type { SpecialTile, Tile } from '@state-maze/stages';
 import { isGroup, isStartTile, isTile, portalGroups } from '@state-maze/stages/tiles';
 import { isDoorOpen } from '@state-maze/game-core';
-import { groupColor, tileMark } from '@state-maze/game-core/tileAppearance';
+import { groupColor, tileAppearance, tileMark } from '@state-maze/game-core/tileAppearance';
 import { mapWidth, resizeMap, specialNames, tileNames, type Draft } from './editor';
 
 type GroupBrush = 'portal' | 'switch' | 'door';
-type Brush = Tile | 'start' | GroupBrush;
+type Brush = Tile | 'start' | 'corner' | GroupBrush;
+type CornerTile = Extract<SpecialTile, { kind: 'corner' }>;
 const tiles = [0, 1, 2] as const;
 const specialBrushes: SpecialTile[] = [
   { kind: 'neutral' }, { kind: 'brake' },
@@ -15,12 +16,20 @@ const specialBrushes: SpecialTile[] = [
   { kind: 'oneWay', direction: 'down' }, { kind: 'oneWay', direction: 'left' },
 ];
 const groupBrushes: GroupBrush[] = ['portal', 'switch', 'door'];
+const cornerNames = {
+  nw: 'Superior esquerdo',
+  ne: 'Superior direito',
+  se: 'Inferior direito',
+  sw: 'Inferior esquerdo',
+} satisfies Record<CornerTile['corner'], string>;
+const cornerFloorNames = { neutral: 'Neutro', 0: 'Apagado', 1: 'Aceso' } satisfies Record<CornerTile['floor'], string>;
 
 export function tileDescription(tile: Tile, doors: Draft['doorGroups'] = {}) {
   if (typeof tile === 'number') return tileNames[tile];
   const label = specialNames[tile.kind];
   if (tile.kind === 'door') return `${label} ${tile.group}, ${isDoorOpen(doors, tile.group) ? 'aberta' : 'fechada'}`;
   if ('group' in tile) return `${label} ${tile.group}`;
+  if (tile.kind === 'corner') return `${label}, parede no canto ${cornerNames[tile.corner].toLowerCase()}, piso ${cornerFloorNames[tile.floor].toLowerCase()}`;
   if (tile.kind === 'deflector' || tile.kind === 'oneWay') return `${label} ${tileMark(tile)}`;
   return label;
 }
@@ -36,6 +45,7 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
   const [rows, setRows] = useState(String(map.length || 1));
   const [columns, setColumns] = useState(String(width || 1));
   const [brush, setBrush] = useState<Brush>(0);
+  const [cornerBrush, setCornerBrush] = useState<CornerTile>({ kind: 'corner', corner: 'ne', floor: 'neutral' });
   const [group, setGroup] = useState('A');
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState({ row: 0, column: 0 });
@@ -78,11 +88,11 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
       onChange({ ...draft, playerStart: { row, column } });
       return;
     }
-    if (typeof brush === 'string' && !isGroup(group)) {
+    if (typeof brush === 'string' && brush !== 'corner' && !isGroup(group)) {
       setError('Use de 1 a 24 letras, números, hífens ou sublinhados para identificar o grupo.');
       return;
     }
-    const tile = typeof brush === 'string' ? { kind: brush, group } : brush;
+    const tile = brush === 'corner' ? cornerBrush : typeof brush === 'string' ? { kind: brush, group } : brush;
     const updated = map.map((line, index) => {
       if (index !== row) return line;
       const copy = Array.from({ length: Math.max(line.length, column + 1) }, (_, cell) => line[cell] ?? 0);
@@ -113,13 +123,19 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
             {tileNames[tile]}
           </button>
         ))}
+        <button type="button" aria-pressed={brush === 'corner'} onClick={() => setBrush('corner')}>
+          <TileSwatch tile={cornerBrush} />
+          Canto diagonal
+        </button>
         {specialBrushes.map(tile => (
           <button key={tileDescription(tile)} type="button" aria-pressed={brush === tile} onClick={() => setBrush(tile)}>
+            <TileSwatch tile={tile} />
             {tileDescription(tile)}
           </button>
         ))}
         {groupBrushes.map(kind => (
           <button key={kind} type="button" aria-pressed={brush === kind} onClick={() => setBrush(kind)}>
+            <TileSwatch tile={{ kind, group }} />
             {specialNames[kind]}
           </button>
         ))}
@@ -128,7 +144,26 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
           Posição inicial
         </button>
       </div>
-      {typeof brush === 'string' && brush !== 'start' && (
+      {brush === 'corner' && (
+        <fieldset className="corner-settings">
+          <legend>Canto diagonal</legend>
+          <label>Canto da parede
+            <select value={cornerBrush.corner} onChange={event => setCornerBrush({
+              ...cornerBrush, corner: event.target.value as CornerTile['corner'],
+            })}>
+              {Object.entries(cornerNames).map(([corner, name]) => <option key={corner} value={corner}>{name}</option>)}
+            </select>
+          </label>
+          <label>Estado inicial do piso
+            <select value={cornerBrush.floor} onChange={event => setCornerBrush({
+              ...cornerBrush, floor: event.target.value === 'neutral' ? 'neutral' : event.target.value === '1' ? 1 : 0,
+            })}>
+              {(['neutral', 0, 1] as const).map(floor => <option key={floor} value={floor}>{cornerFloorNames[floor]}</option>)}
+            </select>
+          </label>
+        </fieldset>
+      )}
+      {typeof brush === 'string' && brush !== 'start' && brush !== 'corner' && (
         <label>Grupo <input value={group} maxLength={24} onChange={event => { setGroup(event.target.value); setError(''); }} /></label>
       )}
       {linkedGroups.length > 0 && (
@@ -168,7 +203,7 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
                   onKeyDown={event => moveFocus(event, row, column)}
                   onClick={() => paint(row, column)}
                 >
-                  {special && <SpecialTileMark tile={special} doors={doorGroups} />}
+                  {special && <SpecialTileSurface tile={special} doors={doorGroups} />}
                   {atStart && <span className="start-marker" aria-hidden="true" />}
                 </button>
               );
@@ -186,12 +221,21 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
   );
 }
 
-export function SpecialTileMark({ tile, doors }: { tile: SpecialTile; doors?: Draft['doorGroups'] }) {
+function TileSwatch({ tile }: { tile: SpecialTile }) {
+  return <span className="swatch"><SpecialTileSurface tile={tile} /></span>;
+}
+
+export function SpecialTileSurface({ tile, doors }: { tile: SpecialTile; doors?: Draft['doorGroups'] }) {
   const group = 'group' in tile ? tile.group : undefined;
   return (
-    <span className="tile-mark" aria-hidden="true" title={group} style={group ? { color: groupColor(group) } : undefined}>
-      {tileMark(tile, doors)}
-      {group && <small>{group}</small>}
+    <span
+      className="special-tile"
+      aria-hidden="true"
+      {...tileAppearance(tile, doors)}
+      style={group ? { '--tile-group-color': groupColor(group) } as CSSProperties : undefined}
+    >
+      {group && <small className="special-tile-group">{group}</small>}
+      {tile.kind === 'deflector' && <span className="special-tile-legacy">{tile.orientation}</span>}
     </span>
   );
 }

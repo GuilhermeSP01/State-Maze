@@ -3,11 +3,24 @@ import { isDoorOpen } from './index';
 
 export const arrows: Record<Direction, string> = { up: '↑', down: '↓', left: '←', right: '→' };
 
+export const cornerMarks = { nw: '◤', ne: '◥', se: '◢', sw: '◣' } as const;
+
+export function tileAppearance(tile: SpecialTile, doors: DoorGroups = {}) {
+  return {
+    'data-kind': tile.kind,
+    'data-corner': tile.kind === 'corner' ? tile.corner : undefined,
+    'data-floor': tile.kind === 'corner' ? tile.floor : undefined,
+    'data-direction': tile.kind === 'oneWay' ? tile.direction : undefined,
+    'data-open': tile.kind === 'door' || tile.kind === 'switch' ? String(isDoorOpen(doors, tile.group)) : undefined,
+  };
+}
+
 export function tileMark(tile: SpecialTile, doors: DoorGroups = {}) {
   switch (tile.kind) {
     case 'neutral': return '·';
     case 'brake': return '■';
     case 'deflector': return tile.orientation;
+    case 'corner': return cornerMarks[tile.corner];
     case 'oneWay': return arrows[tile.direction];
     case 'portal': return '◎';
     case 'switch': return '↻';

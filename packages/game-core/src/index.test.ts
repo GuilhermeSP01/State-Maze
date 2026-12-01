@@ -148,6 +148,43 @@ describe('special tiles', () => {
   const slash = { kind: 'deflector', orientation: '/' } as const;
   const backslash = { kind: 'deflector', orientation: '\\' } as const;
 
+  it.each([
+    ['nw', 'left', 'down', 'right'],
+    ['ne', 'right', 'down', 'left'],
+    ['sw', 'left', 'up', 'right'],
+    ['se', 'right', 'up', 'left'],
+  ] as const)('turns along the floor of a %s corner and blocks the wall side',
+    (corner, enter, exit, wallEntry) => {
+      const starts = {
+        left: { row: 1, column: 2 }, right: { row: 1, column: 0 },
+        up: { row: 2, column: 1 }, down: { row: 0, column: 1 },
+      };
+      const map: Tile[][] = [
+        [2, neutral, 2],
+        [neutral, { kind: 'corner', corner, floor: 0 }, neutral],
+        [2, neutral, 2],
+      ];
+      const initial = createGameState(stage(map, starts[enter]));
+      const plan = planMove(initial, enter);
+      expect(plan.finalDirection).toBe(exit);
+      expect(plan.path).toHaveLength(2);
+      expect(plan.state.map[1][1]).toEqual({ kind: 'corner', corner, floor: 1 });
+      expect(plan.steps?.[0].floor).toEqual(plan.state.map[1][1]);
+      expect(plan.state.completed).toBe(true);
+      const blocked = createGameState(stage(map, starts[wallEntry]));
+      expect(planMove(blocked, wallEntry).state).toBe(blocked);
+    });
+
+  it('stops on the floor half when the exit is blocked and can leave through an open edge', () => {
+    const corner = { kind: 'corner', corner: 'ne', floor: 'neutral' } as const;
+    const initial = createGameState(stage([[neutral, corner, 0]], { row: 0, column: 0 }));
+    const stopped = planMove(initial, 'right').state;
+    expect(stopped.player).toEqual({ row: 0, column: 1 });
+    expect(stopped.map[0][1]).toBe(corner);
+    expect(planMove(stopped, 'right').state).toBe(stopped);
+    expect(planMove(stopped, 'left').state.player).toEqual(initial.player);
+  });
+
   it('leaves neutral and brake tiles unchanged and ends the slide at the brake', () => {
     const initial = createGameState(stage([[1, neutral, 0, brake, 1]], { row: 0, column: 0 }));
     const plan = planMove(initial, 'right');

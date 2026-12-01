@@ -28,6 +28,7 @@ export const specialNames: Record<SpecialTile['kind'], string> = {
   brake: 'Freio',
   portal: 'Portal',
   deflector: 'Defletor',
+  corner: 'Canto diagonal',
   oneWay: 'Mão única',
   switch: 'Interruptor',
   door: 'Porta',

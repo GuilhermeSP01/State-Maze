@@ -217,7 +217,10 @@ test('round-trips special tiles, initial doors and medal limits while allowing i
   const portal = { kind: 'portal', group: 'blue' };
   const edited = {
     ...draft,
-    map: [[{ kind: 'neutral' }, portal, { kind: 'switch', group: 'A' }, { kind: 'door', group: 'A' }]],
+    map: [[
+      { kind: 'neutral' }, portal, { kind: 'switch', group: 'A' }, { kind: 'door', group: 'A' },
+      { kind: 'corner', corner: 'nw', floor: 1 }, { kind: 'corner', corner: 'se', floor: 'neutral' },
+    ]],
     playerStart: { row: 0, column: 0 },
     doorGroups: { A: true },
     medalThresholds: { gold: 2, silver: 4 },
@@ -231,6 +234,8 @@ test('round-trips special tiles, initial doors and medal limits while allowing i
   expectError(await server.put(path, candidate), 400);
   for (const invalid of [
     { kind: 'deflector', orientation: '-' },
+    { kind: 'corner', corner: 'north', floor: 0 },
+    { kind: 'corner', corner: 'ne', floor: 2 },
     { kind: 'oneWay', direction: 'northeast' },
     { kind: 'switch', group: '' },
     { kind: 'neutral', extra: true },

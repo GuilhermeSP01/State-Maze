@@ -54,6 +54,13 @@
     "brake": "Brake",
     "portal": "Portal {{group}}",
     "deflector": "Deflector {{mark}}",
+    "corner": "Deflector, {{corner}} wall, {{floor}}",
+    "corners": {
+      "nw": "upper left",
+      "ne": "upper right",
+      "sw": "lower left",
+      "se": "lower right"
+    },
     "oneWay": "One-way floor {{mark}}",
     "switch": "Switch {{group}}",
     "doorOpen": "Door {{group}}, open",

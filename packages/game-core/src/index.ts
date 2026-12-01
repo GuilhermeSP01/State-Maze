@@ -1,4 +1,4 @@
-import type { Direction, DoorGroups, Position, StageDefinition, Tile } from '@state-maze/stages';
+import type { Direction, DoorGroups, Position, StageDefinition, Tile, WallCorner } from '@state-maze/stages';
 import { portalGroups } from '@state-maze/stages/tiles';
 
 export type { Direction } from '@state-maze/stages';
@@ -22,6 +22,20 @@ const reflections = {
   '\\': { up: 'left', left: 'up', down: 'right', right: 'down' },
 } as const;
 
+// Keys are travel directions on entry, values are travel directions on exit.
+const cornerTurns: Record<WallCorner, Partial<Record<Direction, Direction>>> = {
+  nw: { left: 'down', up: 'right' },
+  ne: { right: 'down', up: 'left' },
+  sw: { left: 'up', down: 'right' },
+  se: { right: 'up', down: 'left' },
+};
+
+export function floorState(tile: Tile): 0 | 1 | undefined {
+  if (tile === 0 || tile === 1) return tile;
+  if (typeof tile === 'object' && tile.kind === 'corner' && tile.floor !== 'neutral') return tile.floor;
+  return undefined;
+}
+
 export function isDoorOpen(groups: DoorGroups, group: string): boolean {
   return Object.hasOwn(groups, group) && groups[group];
 }
@@ -38,7 +52,7 @@ export function createGameState(stage: StageDefinition): GameState {
 type MoveStep = {
   readonly direction: Direction;
   readonly doorGroups: DoorGroups;
-  readonly floor?: 0 | 1;
+  readonly floor?: Tile;
   readonly teleport?: true;
 };
 
@@ -64,6 +78,9 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
   if (state.completed) return blocked;
 
   let { row, column } = state.player;
+  const startingTile = state.map[row]?.[column];
+  if (typeof startingTile === 'object' && startingTile.kind === 'corner' &&
+    !Object.values(cornerTurns[startingTile.corner]).includes(direction)) return blocked;
   let doorGroups = state.doorGroups;
   let portals: ReturnType<typeof portalGroups> | undefined;
   let map: Tile[][] | undefined;
@@ -77,7 +94,12 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
     const nextColumn = column + offset.column;
     const tile = (map ?? state.map)[nextRow]?.[nextColumn];
     if (tile === undefined || tile === 2) break;
+    let turn: Direction | undefined;
     if (typeof tile === 'object') {
+      if (tile.kind === 'corner') {
+        turn = cornerTurns[tile.corner][direction];
+        if (turn === undefined) break;
+      }
       if (tile.kind === 'oneWay' && direction !== tile.direction) break;
       if (tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group)) break;
       if (tile.kind === 'switch') {
@@ -87,10 +109,12 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
 
     row = nextRow;
     column = nextColumn;
-    let floor: 0 | 1 | undefined;
-    if (tile === 0 || tile === 1) {
+    let floor: Tile | undefined;
+    const currentFloor = floorState(tile);
+    if (currentFloor !== undefined) {
       map ??= state.map.map((tiles) => [...tiles]);
-      floor = tile === 0 ? 1 : 0;
+      const toggled = currentFloor === 0 ? 1 : 0;
+      floor = typeof tile === 'object' && tile.kind === 'corner' ? { ...tile, floor: toggled } : toggled;
       map[row][column] = floor;
     }
     path.push({ row, column });
@@ -100,6 +124,8 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
     if (tile.kind === 'brake') break;
     if (tile.kind === 'deflector') {
       direction = reflections[tile.orientation][direction];
+    } else if (turn !== undefined) {
+      direction = turn;
     } else if (tile.kind === 'portal') {
       portals ??= portalGroups(state.map);
       const pair = portals.get(tile.group);
@@ -131,7 +157,7 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
       map: resultMap,
       player: { row, column },
       doorGroups,
-      completed: resultMap.every(tiles => tiles.every(tile => tile !== 0)),
+      completed: resultMap.every(tiles => tiles.every(tile => floorState(tile) !== 0)),
     },
   };
 }
