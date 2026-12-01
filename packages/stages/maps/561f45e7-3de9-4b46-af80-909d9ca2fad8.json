@@ -6,8 +6,9 @@
       0,
       0,
       {
-        "kind": "deflector",
-        "orientation": "\\"
+        "kind": "corner",
+        "corner": "ne",
+        "floor": "neutral"
       },
       0,
       0,

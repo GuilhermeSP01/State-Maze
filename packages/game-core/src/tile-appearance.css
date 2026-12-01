@@ -31,20 +31,11 @@
   background: var(--tile-floor-on, #e8be52);
 }
 
-.special-tile[data-kind='corner']::before,
-.special-tile[data-kind='corner']::after {
+.special-tile[data-kind='corner']::before {
   inset: 0;
   transform: rotate(var(--tile-angle, 0deg));
-}
-
-.special-tile[data-kind='corner']::before {
   background: var(--tile-wall, #393b3c);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
-}
-
-.special-tile[data-kind='corner']::after {
-  background: #eff3f777;
-  clip-path: polygon(0 0, 100% 100%, 95% 100%, 0 5%);
 }
 
 .special-tile[data-corner='se'] { --tile-angle: 90deg; }
@@ -88,7 +79,7 @@
     radial-gradient(circle at 13% 86%, #334049 0 5%, transparent 7%),
     radial-gradient(circle at 87% 86%, #334049 0 5%, transparent 7%),
     #7d8a8f;
-  box-shadow: 0 max(1px, 4cqi) #4b565b;
+  box-shadow: inset 0 0 0 max(1px, 3cqi) var(--tile-group-color), 0 max(1px, 4cqi) #4b565b;
 }
 
 .special-tile[data-kind='switch'][data-open='true']::before {
@@ -97,7 +88,8 @@
 
 .special-tile[data-kind='door']::before {
   inset: 0;
-  border-inline: max(2px, 14cqi) solid #393b3c;
+  border-inline: max(2px, 8cqi) solid var(--tile-group-color);
+  box-shadow: inset max(2px, 6cqi) 0 #393b3c, inset min(-2px, -6cqi) 0 #393b3c;
 }
 
 .special-tile[data-kind='door'][data-open='false']::before {

@@ -78,10 +78,8 @@ export default function StageBoard({
                     className="special-tile"
                     {...tileAppearance(tile, game.doorGroups)}
                     aria-hidden="true"
-                    title={group}
                     style={group ? { '--tile-group-color': groupColor(group) } as CSSProperties : undefined}
                   >
-                    {group && <small className="special-tile-group">{group}</small>}
                     {tile.kind === 'deflector' && <span className="special-tile-legacy">{tile.orientation}</span>}
                   </span>
                 )}
