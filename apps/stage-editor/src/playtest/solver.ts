@@ -29,8 +29,10 @@ type Node = {
   move?: Direction;
 };
 
-function stateKey({ player, map }: GameState): string {
-  return `${player.row},${player.column}:${map.map((row) => row.join('')).join('/')}`;
+function stateKey({ player, map, doorGroups }: GameState): string {
+  const floors = map.map(row => row.map(tile => tile === 0 ? '0' : tile === 1 ? '1' : '-').join('')).join('/');
+  const openGroups = Object.keys(doorGroups).filter(group => doorGroups[group]).sort().join(',');
+  return `${player.row},${player.column}:${floors}:${openGroups}`;
 }
 
 function solution(node: Node, lastMove: Direction): Direction[] {

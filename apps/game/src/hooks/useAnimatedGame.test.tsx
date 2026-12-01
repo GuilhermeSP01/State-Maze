@@ -82,11 +82,13 @@ describe('animated movement', () => {
     await advance(260);
     expect(session.game?.player).toEqual({ row: 1, column: 5 });
     expect(session.isAnimating).toBe(true);
+    expect(session.moveCount).toBe(1);
     await advance(16);
     expect(session.visualPosition?.row).toBeCloseTo(1 + 16 / 65);
     await advance(114);
     expect(session.reaction.phase).toBe('impact');
     expect(session.game?.player).toEqual({ row: 3, column: 5 });
+    expect(session.moveCount).toBe(2);
     expect(session.isAnimating).toBe(false);
   });
 
@@ -107,6 +109,7 @@ describe('animated movement', () => {
     await act(() => { session.move('right'); session.move('up'); });
     await finishMove();
     expect(session.game?.player).toEqual({ row: 1, column: 5 });
+    expect(session.moveCount).toBe(1);
     expect(session.isAnimating).toBe(false);
     expect(frames.size).toBe(0);
   });
@@ -123,11 +126,15 @@ describe('animated movement', () => {
   });
 
   it('cancels the animation and buffered direction on restart', async () => {
+    await act(() => session.move('down'));
+    await finishMove();
+    expect(session.moveCount).toBe(1);
     await act(() => { session.move('right'); session.move('down'); });
     await advance(150);
     await act(() => session.restart());
     await finishMove();
     expect(session.game?.map).toEqual(stage.map);
+    expect(session.moveCount).toBe(0);
     expect(session.game?.player).toEqual(stage.playerStart);
     expect(session.isAnimating).toBe(false);
     expect(frames.size).toBe(0);
@@ -138,8 +145,10 @@ describe('animated movement', () => {
     await act(() => { session.move('right'); session.move('left'); });
     await advance(65);
     expect(session.game?.completed).toBe(false);
+    expect(session.moveCount).toBe(0);
     await advance(65);
     expect(session.game?.completed).toBe(true);
+    expect(session.moveCount).toBe(1);
     expect(session.reaction.phase).toBe('win');
     expect(session.game?.player).toEqual({ row: 1, column: 3 });
     expect(session.isAnimating).toBe(false);
@@ -174,4 +183,30 @@ describe('animated movement', () => {
     expect(session.isAnimating).toBe(false);
     expect(frames.size).toBe(0);
   });
+});
+
+it('animates switch effects, portal jumps and deflections in travel order', async () => {
+  const portal = { kind: 'portal', group: 'A' } as const;
+  await render(true, {
+    ...stage,
+    playerStart: { row: 1, column: 0 },
+    doorGroups: { A: false },
+    map: [
+      [2, 2, 0, 2],
+      [1, { kind: 'switch', group: 'A' }, { kind: 'door', group: 'A' }, portal],
+      [portal, { kind: 'neutral' }, { kind: 'deflector', orientation: '/' }, 2],
+    ],
+  });
+  await act(() => session.move('right'));
+  await advance(65);
+  expect(session.game?.doorGroups.A).toBe(true);
+  await advance(65 * 2 + 30);
+  expect(session.visualPosition).toEqual({ row: 1, column: 3 });
+  await advance(35);
+  expect(session.visualPosition).toEqual({ row: 2, column: 0 });
+  await finishMove();
+  expect(session.reaction.direction).toBe('up');
+  expect(session.game?.player).toEqual({ row: 0, column: 2 });
+  await act(() => session.restart());
+  expect(session.game?.doorGroups.A).toBe(false);
 });

@@ -66,3 +66,9 @@
 .stage-playtest__solutions {
   align-items: end;
 }
+
+.stage-playtest__board td:has(.tile-mark) {
+  min-width: 2rem;
+  height: 2rem;
+  background: #44515c;
+}

@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import i18n, { i18nReady } from '../i18n';
+import * as stages from '../stages/loadStage';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -31,6 +32,7 @@ async function play(...keys: string[]) {
 }
 
 beforeEach(async () => {
+  localStorage.clear();
   await i18nReady;
   await i18n.changeLanguage('pt-BR');
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -60,6 +62,7 @@ describe('stage navigation', () => {
 
     await play('ArrowRight');
     expect(document.activeElement).toBe(element('#completion-title'));
+    expect(element('.stage-completion').dataset.medal).toBe('bronze');
     expect(element('h1').textContent).toBe('Fase 1');
     expect(element<HTMLButtonElement>('.next-stage').disabled).toBe(false);
 
@@ -74,7 +77,34 @@ describe('stage navigation', () => {
     expect(element<HTMLButtonElement>('.next-stage').disabled).toBe(true);
 
     await click('.completion-actions a');
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Fase 3');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Fase 3 · Bronze');
+  });
+
+  it('shows the current medal and keeps a better result on returning to the catalog', async () => {
+    const loadStage = stages.loadStage;
+    vi.spyOn(stages, 'loadStage').mockImplementation(async id => {
+      const stage = await loadStage(id);
+      return stage && { ...stage, medalThresholds: { gold: 4, silver: 8 } };
+    });
+
+    await click('.mode-campaign');
+    await click('.catalog-stage:nth-of-type(2)');
+    await play('ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft');
+    expect(element('.stage-completion').dataset.medal).toBe('gold');
+    expect(element('#completion-medal').textContent).toBe('Ouro · 4 movimentos');
+
+    await click('.completion-actions a');
+    expect(element('.catalog-stage:nth-of-type(2)').dataset.medal).toBe('gold');
+    expect(element('.catalog-stage').dataset.medal).toBeUndefined();
+
+    await click('.catalog-stage:nth-of-type(2)');
+    await play('ArrowRight', 'ArrowLeft', 'ArrowRight', 'ArrowLeft');
+    await play('ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft');
+    expect(element('.stage-completion').dataset.medal).toBe('silver');
+    expect(element('#completion-medal').textContent).toBe('Prata · 8 movimentos');
+
+    await click('.completion-actions a');
+    expect(element('.catalog-stage:nth-of-type(2)').dataset.medal).toBe('gold');
   });
 
   it('blocks board commands during pause and returns focus after closing or restarting', async () => {

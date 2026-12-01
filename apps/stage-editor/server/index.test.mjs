@@ -80,9 +80,10 @@ test('lists game data and persists drafts independently of publication after res
     status: 200,
     body: { worlds: [world, otherWorld], stages: [existingStage], drafts: [] },
   });
-  assert.deepEqual(await server.put(`drafts/${draft.id}`, draft), { status: 200, body: draft });
+  const draftWithMedals = { ...draft, medalThresholds: { silver: 8 } };
+  assert.deepEqual(await server.put(`drafts/${draft.id}`, draftWithMedals), { status: 200, body: draftWithMedals });
 
-  const changed = { ...existingStage, playerStart: { row: 1, column: 0 } };
+  const changed = { ...existingStage, playerStart: { row: 1, column: 0 }, medalThresholds: { gold: 4, silver: 4 } };
   assert.deepEqual(await server.put(`stages/${changed.id}`, changed), { status: 200, body: changed });
   assert.deepEqual(await server.put(`stages/${newStage.id}`, newStage), { status: 200, body: newStage });
   assert.deepEqual(JSON.parse(await readFile(join(maps, `${changed.id}.json`), 'utf8')), changed);
@@ -91,7 +92,7 @@ test('lists game data and persists drafts independently of publication after res
   const restarted = await start();
   assert.deepEqual(await restarted.catalog(), {
     status: 200,
-    body: { worlds: [world, otherWorld], stages: [changed, newStage], drafts: [draft] },
+    body: { worlds: [world, otherWorld], stages: [changed, newStage], drafts: [draftWithMedals] },
   });
   const updatedDraft = { ...draft, map: [[2]], playerStart: { row: 0, column: 0 } };
   assert.deepEqual(await restarted.put(`drafts/${draft.id}`, updatedDraft), {
@@ -113,6 +114,11 @@ test('rejects invalid payloads, positions, maps, worlds and paths without writin
     expectError(await server.put(stagePath, { ...newStage, ...patch }), 400);
   }
   expectError(await server.put(stagePath, draft), 400);
+  for (const medalThresholds of [null, [], { bronze: 10 }, { gold: -1 }, { gold: 1.5 },
+    { silver: '8' }, { silver: Number.MAX_SAFE_INTEGER + 1 }, { gold: 5, silver: 4 }]) {
+    expectError(await server.put(stagePath, { ...newStage, medalThresholds }), 400);
+    expectError(await server.put(`drafts/${draft.id}`, { ...draft, medalThresholds }), 400);
+  }
   expectError(await server.put(`drafts/${draft.id}`, { ...draft, map: [[false]] }), 400);
   expectError(await server.putRaw(stagePath, '{'), 400);
   expectError(await server.putRaw(stagePath, ' '.repeat(1024 * 1024 + 1)), 413);
@@ -203,4 +209,36 @@ test('returns a storage error for corrupt data and refuses a symlinked draft dir
   await symlink(target, draftsDirectory, 'dir');
   expectError(await server.put(`drafts/${draft.id}`, draft), 500);
   assert.deepEqual(await readdir(target), []);
+});
+
+test('round-trips special tiles, initial doors and medal limits while allowing incomplete portal drafts', async (t) => {
+  const { start } = await setup(t);
+  const server = await start();
+  const portal = { kind: 'portal', group: 'blue' };
+  const edited = {
+    ...draft,
+    map: [[{ kind: 'neutral' }, portal, { kind: 'switch', group: 'A' }, { kind: 'door', group: 'A' }]],
+    playerStart: { row: 0, column: 0 },
+    doorGroups: { A: true },
+    medalThresholds: { gold: 2, silver: 4 },
+  };
+  assert.deepEqual(await server.put(`drafts/${edited.id}`, edited), { status: 200, body: edited });
+  assert.deepEqual((await server.catalog()).body.drafts, [edited]);
+
+  const { map, playerStart, doorGroups, medalThresholds } = edited;
+  const candidate = { ...newStage, map, playerStart, doorGroups, medalThresholds };
+  const path = `stages/${candidate.id}`;
+  expectError(await server.put(path, candidate), 400);
+  for (const invalid of [
+    { kind: 'deflector', orientation: '-' },
+    { kind: 'oneWay', direction: 'northeast' },
+    { kind: 'switch', group: '' },
+    { kind: 'neutral', extra: true },
+  ]) {
+    expectError(await server.put(`drafts/${edited.id}`, { ...edited, map: [[invalid]] }), 400);
+  }
+  expectError(await server.put(`drafts/${edited.id}`, { ...edited, doorGroups: { A: 'open' } }), 400);
+  const paired = { ...candidate, map: [[...edited.map[0], portal, { kind: 'brake' }]] };
+  assert.deepEqual(await server.put(path, paired), { status: 200, body: paired });
+  assert.deepEqual((await server.catalog()).body.stages.find(stage => stage.id === paired.id), paired);
 });

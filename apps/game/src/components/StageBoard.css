@@ -1,5 +1,6 @@
 .stage-board {
   position: relative;
+  container-type: inline-size;
   display: grid;
   width: 100%;
   overflow: hidden;
@@ -31,6 +32,7 @@
 .stage-player {
   position: absolute;
   transform: translate(-50%, -50%);
+  z-index: 2;
   pointer-events: none;
   aspect-ratio: 1;
   border-radius: 50%;
@@ -132,4 +134,28 @@
 @keyframes player-outline {
   from { outline: 2px solid #fff9e9; }
   to { outline: none; }
+}
+
+.stage-tile:has(.stage-tile-mark) {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  background: #44515c;
+}
+.stage-tile[data-closed-door] { background: #393b3c; }
+.stage-tile-mark {
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+  color: #e5edf4;
+  line-height: 1;
+  font-size: clamp(.5rem, calc(45cqw / var(--columns)), 2rem);
+  pointer-events: none;
+}
+.stage-tile-mark small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: .55em;
 }

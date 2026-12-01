@@ -133,3 +133,13 @@ describe('solveStage', () => {
     expect(solveStage(stage([[1]]), limits)).toEqual({ status: 'unsolvable' });
   });
 });
+
+it('distinguishes visits to the same board and position with different open doors', () => {
+  const definition = stage([
+    [2, { kind: 'switch', group: 'A' }, 2, 2],
+    [2, { kind: 'neutral' }, { kind: 'door', group: 'A' }, 0],
+  ], { row: 1, column: 1 });
+  expect(solveStage(definition, limits)).toEqual({
+    status: 'solved', solutions: [['up', 'down', 'right']], alternatives: 'exhausted',
+  });
+});

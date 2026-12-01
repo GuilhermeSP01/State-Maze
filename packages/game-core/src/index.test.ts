@@ -138,3 +138,85 @@ describe('movement paths', () => {
     expect(planMove(completed, 'left')).toEqual({ state: completed, path: [] });
   });
 });
+
+describe('special tiles', () => {
+  const neutral = { kind: 'neutral' } as const;
+  const brake = { kind: 'brake' } as const;
+  const portal = (group: string) => ({ kind: 'portal', group } as const);
+  const toggle = { kind: 'switch', group: 'A' } as const;
+  const door = { kind: 'door', group: 'A' } as const;
+  const slash = { kind: 'deflector', orientation: '/' } as const;
+  const backslash = { kind: 'deflector', orientation: '\\' } as const;
+
+  it('leaves neutral and brake tiles unchanged and ends the slide at the brake', () => {
+    const initial = createGameState(stage([[1, neutral, 0, brake, 1]], { row: 0, column: 0 }));
+    const plan = planMove(initial, 'right');
+    expect(plan.state.player.column).toBe(3);
+    expect(plan.state.map[0]).toEqual([1, neutral, 1, brake, 1]);
+    expect(plan.state.completed).toBe(true);
+  });
+
+  it('uses the matching portal in both directions without immediately returning', () => {
+    const initial = createGameState(stage([
+      [1, portal('A'), 2, portal('B')],
+      [portal('B'), 2, portal('A'), brake],
+      [0, 2, 2, 2],
+    ], { row: 0, column: 0 }));
+    const outward = planMove(initial, 'right');
+    expect(outward.path).toEqual([{ row: 0, column: 1 }, { row: 1, column: 2 }, { row: 1, column: 3 }]);
+    expect(outward.steps?.[1].teleport).toBe(true);
+    expect(planMove(outward.state, 'left').state.player).toEqual(initial.player);
+  });
+
+  it('checks one-way entry against the current direction and stops on a blocked deflector', () => {
+    const up = { kind: 'oneWay', direction: 'up' } as const;
+    const map: Tile[][] = [[0, up, 2], [1, slash, 2]];
+    const initial = createGameState(stage(map, { row: 1, column: 0 }));
+    expect(planMove(initial, 'right').state.player).toEqual({ row: 0, column: 1 });
+    const blocked = createGameState(stage([[up, 2], [1, slash]], initial.player));
+    expect(planMove(blocked, 'right').state.player).toEqual({ row: 1, column: 1 });
+    expect(planMove(createGameState(stage([[1, up]], { row: 0, column: 0 })), 'right').path).toEqual([]);
+  });
+
+  it('uses the configured door state, toggles it before the next cell and restores it on restart', () => {
+    const definition = { ...stage([[1, toggle, door, brake, 0]], { row: 0, column: 0 }), doorGroups: { A: true } };
+    const initial = createGameState(definition);
+    const closed = planMove(initial, 'right').state;
+    expect(closed.player.column).toBe(1);
+    expect(closed.doorGroups.A).toBe(false);
+    expect(planMove(closed, 'right').state).toBe(closed);
+    const left = planMove(closed, 'left').state;
+    const reopened = planMove(left, 'right').state;
+    expect(reopened.player.column).toBe(3);
+    expect(reopened.doorGroups.A).toBe(true);
+    expect(createGameState(definition).doorGroups.A).toBe(true);
+  });
+
+  function circuit(bottom: Tile): StageDefinition {
+    return stage([
+      [slash, toggle, 0, backslash],
+      [neutral, 2, 2, neutral],
+      [backslash, neutral, bottom, slash],
+    ], { row: 0, column: 0 });
+  }
+
+  it('continues through a repeated route when the changed door state can end the slide', () => {
+    const plan = planMove(createGameState(circuit(door)), 'right');
+    expect(plan.steps?.filter(step => step.floor !== undefined).map(step => step.floor)).toEqual([1, 0]);
+    expect(plan.state.player).toEqual({ row: 2, column: 3 });
+    expect(plan.state.doorGroups.A).toBe(false);
+    expect(plan.state.map[0][2]).toBe(0);
+  });
+
+  it('discards looping commands with all their floor and switch effects', () => {
+    const initial = createGameState(circuit(neutral));
+    expect(planMove(initial, 'right')).toEqual({ state: initial, path: [] });
+    expect(initial.map[0][2]).toBe(0);
+    expect(initial.doorGroups).toEqual({});
+  });
+
+  it('discards a portal that sends the player back into its entrance indefinitely', () => {
+    const initial = createGameState(stage([[portal('A'), 0, portal('A')]], { row: 0, column: 1 }));
+    expect(planMove(initial, 'right')).toEqual({ state: initial, path: [] });
+  });
+});

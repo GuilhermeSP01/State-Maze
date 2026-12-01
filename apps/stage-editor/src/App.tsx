@@ -6,7 +6,7 @@ import type { GeneratedStage } from './generator/generateStage';
 import { PlaytestPanel } from './playtest/PlaytestPanel';
 import { CreateWorldButton } from './worlds/CreateWorldButton';
 import {
-  loadCatalog, makeStage, newDraft, playtestError, publishStage, saveDraft, toDraft, validNumber,
+  loadCatalog, makeStage, medalThresholdsError, newDraft, playtestError, publishStage, saveDraft, toDraft, validNumber,
   worldTitle, type Catalog, type Draft,
 } from './editor';
 
@@ -57,8 +57,9 @@ export function App() {
   }, [dirty]);
 
   const mapError = playtestError(draft);
+  const medalsError = medalThresholdsError(draft);
   const world = catalog.worlds.find(item => item.id === draft.worldId);
-  const publicationError = mapError ?? (
+  const publicationError = medalsError ?? mapError ?? (
     !world ? 'Selecione um mundo para publicar.' :
     !validNumber(draft.number) ? 'Informe um número de fase inteiro e positivo.' : null
   );
@@ -198,6 +199,24 @@ export function App() {
                   changeDraft({ ...draft, number: Number.isFinite(number) ? number : null });
                 }} />
               </label>
+              {(['gold', 'silver'] as const).map(medal => (
+                <label key={medal}>{medal === 'gold' ? 'Máximo de movimentos para ouro' : 'Máximo de movimentos para prata'}
+                  <input type="number" min="0" step="1" value={draft.medalThresholds?.[medal] ?? ''}
+                    aria-describedby={medalsError ? 'medal-thresholds-help publication-requirement' : 'medal-thresholds-help'}
+                    onChange={event => {
+                      const medalThresholds = { ...draft.medalThresholds };
+                      if (event.target.value === '') delete medalThresholds[medal];
+                      else medalThresholds[medal] = event.target.valueAsNumber;
+                      changeDraft({
+                        ...draft,
+                        medalThresholds: Object.keys(medalThresholds).length ? medalThresholds : undefined,
+                      });
+                    }} />
+                </label>
+              ))}
+              <p className="hint medal-thresholds-help" id="medal-thresholds-help">
+                Limites opcionais. Toda conclusão garante pelo menos bronze.
+              </p>
             </fieldset>
             <CreateWorldButton disabled={testing || saving !== null || catalogStatus !== 'ready'} onCreated={addWorld} />
           </section>
@@ -233,7 +252,7 @@ export function App() {
               {publicationError && publicationError !== mapError && <p className="hint" id="publication-requirement">{publicationError}</p>}
             </div>
             <div className="action-buttons">
-              <button type="button" disabled={catalogStatus !== 'ready' || saving !== null} onClick={() => void save('draft')}>
+              <button type="button" disabled={catalogStatus !== 'ready' || saving !== null || Boolean(medalsError)} onClick={() => void save('draft')}>
                 {saving === 'draft' ? 'Salvando…' : 'Salvar rascunho'}
               </button>
               <button type="button" className="primary" disabled={catalogStatus !== 'ready' || saving !== null || Boolean(publicationError)} onClick={() => void save('stage')} aria-describedby={publicationError === mapError ? (mapError ? 'testing-requirement' : undefined) : 'publication-requirement'}>

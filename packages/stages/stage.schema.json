@@ -1,10 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "State Maze stage definition",
-  "description": "Initial stage state. Tile codes: 0 = floor off, 1 = floor on, 2 = wall.",
+  "description": "Initial stage state.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "id", "worldId", "number", "map", "playerStart"],
+  "required": [
+    "schemaVersion",
+    "id",
+    "worldId",
+    "number",
+    "map",
+    "playerStart"
+  ],
   "properties": {
     "schemaVersion": {
       "type": "integer",
@@ -24,16 +31,24 @@
       "type": "integer",
       "minimum": 1
     },
+    "medalThresholds": {
+      "description": "Optional inclusive limits in valid moves. Gold must be at most silver when both are present. Bronze is awarded for any completion that does not earn gold or silver.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gold": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "silver": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
+    },
     "map": {
-      "description": "Rows of tile codes, indexed as map[row][column].",
+      "description": "Rows of tiles, indexed as map[row][column].",
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "array",
         "minItems": 1,
         "items": {
-          "type": "integer",
-          "enum": [0, 1, 2]
+          "$ref": "#/$defs/tile"
         }
       }
     },
@@ -41,7 +56,10 @@
       "description": "Player starting position, using zero-based coordinates.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["row", "column"],
+      "required": [
+        "row",
+        "column"
+      ],
       "properties": {
         "row": {
           "type": "integer",
@@ -52,6 +70,114 @@
           "minimum": 0
         }
       }
+    },
+    "doorGroups": {
+      "description": "Initial door state by group. Unlisted groups start closed.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/group"
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    }
+  },
+  "$defs": {
+    "group": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,24}$"
+    },
+    "tile": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "description": "0 = floor off, 1 = floor on, 2 = wall."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "neutral",
+                "brake"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "group"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "portal",
+                "switch",
+                "door"
+              ]
+            },
+            "group": {
+              "$ref": "#/$defs/group"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "orientation"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "deflector"
+              ]
+            },
+            "orientation": {
+              "enum": [
+                "/",
+                "\\"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "direction"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "oneWay"
+              ]
+            },
+            "direction": {
+              "enum": [
+                "up",
+                "down",
+                "left",
+                "right"
+              ]
+            }
+          }
+        }
+      ]
     }
   }
 }

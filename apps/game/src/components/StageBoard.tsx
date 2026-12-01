@@ -1,6 +1,7 @@
-import type { Ref } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import type { Position } from '@state-maze/stages';
-import type { Direction, GameState } from '@state-maze/game-core';
+import { isDoorOpen, type Direction, type GameState } from '@state-maze/game-core';
+import { groupColor, tileMark } from '@state-maze/game-core/tileAppearance';
 import { useTranslation } from 'react-i18next';
 import type { PlayerReaction } from '../hooks/useAnimatedGame';
 import { usePlayerControls } from '../hooks/usePlayerControls';
@@ -41,7 +42,8 @@ export default function StageBoard({
       aria-label={t('board.label', { number: stageNumber })}
       style={{
         gridTemplateColumns: `repeat(${game.map[0].length}, minmax(0, 1fr))`,
-      }}
+        '--columns': game.map[0].length,
+      } as CSSProperties}
       {...inputHandlers}
     >
       {game.map.map((row, rowIndex) => (
@@ -49,19 +51,35 @@ export default function StageBoard({
           {row.map((tile, columnIndex) => {
             const hasPlayer = game.player.row === rowIndex && game.player.column === columnIndex;
 
+            const special = typeof tile === 'object';
+            const group = special && 'group' in tile ? tile.group : undefined;
+            const mark = special ? tileMark(tile, game.doorGroups) : '';
+            const closedDoor = special && tile.kind === 'door' && !isDoorOpen(game.doorGroups, tile.group);
+            const label = special
+              ? t(`board.${tile.kind === 'door' ? (closedDoor ? 'doorClosed' : 'doorOpen') : tile.kind}`, { group, mark })
+              : t(tileLabels[tile], { context: hasPlayer ? 'player' : undefined });
+
             return (
               <div
                 className="stage-tile"
-                data-tile={tile}
+                data-tile={special ? tile.kind : tile}
+                data-closed-door={closedDoor || undefined}
                 role="cell"
-                aria-label={t(tileLabels[tile], { context: hasPlayer ? 'player' : undefined })}
+                aria-label={special && hasPlayer ? t('board.withPlayer', { tile: label }) : label}
                 key={columnIndex}
-              />
+              >
+                {special && (
+                  <span className="stage-tile-mark" aria-hidden="true" title={group} style={group ? { color: groupColor(group) } : undefined}>
+                    {mark}
+                    {group && <small>{group}</small>}
+                  </span>
+                )}
+              </div>
             );
           })}
         </div>
       ))}
-      <BoardLighting map={game.map} options={lighting} />
+      <BoardLighting map={game.map} doorGroups={game.doorGroups} options={lighting} />
       <span
         className="stage-player"
         aria-hidden="true"

@@ -18,10 +18,11 @@ type View = {
   game: GameState | null;
   visualPosition: Position | null;
   isAnimating: boolean;
+  moveCount: number;
 };
 
 export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
-  const [view, setView] = useState<View>({ game: null, visualPosition: null, isAnimating: false });
+  const [view, setView] = useState<View>({ game: null, visualPosition: null, isAnimating: false, moveCount: 0 });
   const [reaction, setReaction] = useState(idle);
   const currentGame = useRef<GameState | null>(null);
   const frame = useRef<number | null>(null);
@@ -49,7 +50,7 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
     setReaction(idle);
     const game = stage ? createGameState(stage) : null;
     currentGame.current = game;
-    setView({ game, visualPosition: game?.player ?? null, isAnimating: false });
+    setView({ game, visualPosition: game?.player ?? null, isAnimating: false, moveCount: 0 });
   }, [stage, cancel]);
 
   useEffect(() => {
@@ -73,28 +74,37 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
       gaze: direction,
       sequence: previous.sequence + 1,
     }));
-    if (!plan.path.length) return;
+    if (!plan.steps) return;
+    const { steps, finalDirection } = plan;
+    const initialDoors = initial.doorGroups;
 
     function land() {
       setReaction(previous => ({
         ...previous,
         phase: plan.state.completed ? 'win' : 'impact',
-        gaze: direction,
+        direction: finalDirection,
+        gaze: finalDirection,
+      }));
+      currentGame.current = plan.state;
+      setView(previous => ({
+        game: plan.state,
+        visualPosition: plan.state.player,
+        isAnimating: false,
+        moveCount: previous.moveCount + 1,
       }));
     }
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       land();
-      currentGame.current = plan.state;
-      setView({ game: plan.state, visualPosition: plan.state.player, isAnimating: false });
       return;
     }
 
     moving.current = true;
-    setView({ game: initial, visualPosition: initial.player, isAnimating: true });
+    setView(previous => ({ ...previous, game: initial, visualPosition: initial.player, isAnimating: true }));
     let arrived = 0;
     let map = initial.map;
     const origin = initial.player;
+    let travel = direction;
 
     function tick(timestamp: number) {
       const elapsed = Math.max(0, timestamp - started);
@@ -102,12 +112,15 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
       const reached = Math.floor(progress);
 
       if (reached > arrived) {
-        const updated: Tile[][] = map.map((row) => [...row]);
+        let updated: Tile[][] | undefined;
         for (let index = arrived; index < reached; index++) {
+          const floor = steps[index].floor;
+          if (floor === undefined) continue;
           const cell = plan.path[index];
-          updated[cell.row][cell.column] = plan.state.map[cell.row][cell.column];
+          updated ??= map.map(row => [...row]);
+          updated[cell.row][cell.column] = floor;
         }
-        map = updated;
+        map = updated ?? map;
         arrived = reached;
       }
 
@@ -115,8 +128,6 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
         frame.current = null;
         moving.current = false;
         land();
-        currentGame.current = plan.state;
-        setView({ game: plan.state, visualPosition: plan.state.player, isAnimating: false });
         const buffered = pendingDirection.current;
         pendingDirection.current = null;
         if (buffered && !plan.state.completed && inputEnabled.current) requestMove(buffered);
@@ -125,15 +136,21 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
 
       const previous = reached === 0 ? origin : plan.path[reached - 1];
       const next = plan.path[reached];
-      const fraction = progress - reached;
-      setView({
-        game: { map, player: previous, completed: false },
+      const step = steps[reached];
+      if (step.direction !== travel) {
+        travel = step.direction;
+        setReaction(current => ({ ...current, direction: travel, gaze: pendingDirection.current ?? travel }));
+      }
+      const fraction = step.teleport ? 0 : progress - reached;
+      setView(view => ({
+        ...view,
+        game: { map, player: previous, completed: false, doorGroups: steps[reached - 1]?.doorGroups ?? initialDoors },
         visualPosition: {
           row: previous.row + (next.row - previous.row) * fraction,
           column: previous.column + (next.column - previous.column) * fraction,
         },
         isAnimating: true,
-      });
+      }));
       frame.current = requestAnimationFrame(tick);
     }
 

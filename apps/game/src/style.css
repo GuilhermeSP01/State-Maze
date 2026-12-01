@@ -213,9 +213,28 @@ select {
   border-radius: 2px;
 }
 
+[data-medal="bronze"] { --medal-edge: #cc946f; }
+[data-medal="silver"] { --medal-edge: #bfcbd7; }
+[data-medal="gold"] { --medal-edge: #e8be52; }
+
+.direct-menu .game-control[data-medal],
+.direct-menu .game-control[data-medal]:not(:disabled):hover {
+  border-color: var(--medal-edge);
+  box-shadow: inset 0 0 0 1px var(--menu-surface), inset 0 0 0 3px var(--medal-edge);
+}
+
 .stage-completion {
   margin-block-start: 16px;
+  padding: 12px;
+  border: 2px solid var(--medal-edge);
+  border-radius: 8px;
+  background: var(--panel);
   text-align: center;
+}
+
+.completion-medal {
+  margin: 4px 0 0;
+  color: var(--medal-edge);
 }
 
 .stage-completion h2,

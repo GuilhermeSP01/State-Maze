@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { GameState } from '@state-maze/game-core';
+import { isDoorOpen, type GameState } from '@state-maze/game-core';
 import fragmentSource from './board-lighting.frag?raw';
 
 export type LightingOptions = { penumbra: boolean; bloom: boolean };
@@ -47,7 +47,7 @@ function createRenderer(canvas: HTMLCanvasElement) {
   const bloom = gl.getUniformLocation(program, 'bloom');
 
   return {
-    draw(map: GameState['map'], options: LightingOptions) {
+    draw(map: GameState['map'], doorGroups: GameState['doorGroups'], options: LightingOptions) {
       const rows = map.length;
       const cols = map[0].length;
       if (Math.max(rows, cols) > maxSize) {
@@ -61,7 +61,10 @@ function createRenderer(canvas: HTMLCanvasElement) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, Uint8Array.from(map.flat()));
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, Uint8Array.from(map.flat(), tile => {
+        if (typeof tile === 'number') return tile;
+        return tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group) ? 4 : 3;
+      }));
       gl.uniform2f(resolution, width, height);
       gl.uniform1i(penumbra, Number(options.penumbra));
       gl.uniform1i(bloom, Number(options.bloom));
@@ -74,7 +77,7 @@ function createRenderer(canvas: HTMLCanvasElement) {
   };
 }
 
-export default function BoardLighting({ map, options }: { map: GameState['map']; options: LightingOptions }) {
+export default function BoardLighting({ map, doorGroups, options }: { map: GameState['map']; doorGroups: GameState['doorGroups']; options: LightingOptions }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ReturnType<typeof createRenderer>>(null);
   const [generation, setGeneration] = useState(0);
@@ -96,8 +99,8 @@ export default function BoardLighting({ map, options }: { map: GameState['map'];
     };
   }, [generation]);
   useLayoutEffect(() => {
-    renderer.current?.draw(map, options);
-  }, [map, options, generation]);
+    renderer.current?.draw(map, doorGroups, options);
+  }, [map, doorGroups, options, generation]);
 
   return <canvas className="board-lighting" aria-hidden="true" ref={canvas} />;
 }

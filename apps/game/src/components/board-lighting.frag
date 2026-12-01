@@ -26,7 +26,8 @@ float visibility(vec2 source, vec2 point) {
       cell.y += stepDir.y;
       next.y += stride.y;
     }
-    if (texelFetch(tiles, cell, 0).r == 2u) return 0.0;
+    uint obstacle = texelFetch(tiles, cell, 0).r;
+    if (obstacle == 2u || obstacle == 4u) return 0.0;
   }
   return 0.0;
 }
@@ -52,7 +53,8 @@ float visibleSpan(vec2 point, vec2 center, bool transposeAxes) {
     if (farDepth < nearDepth) continue;
     for (int y = first.y; y <= last.y; ++y) {
       ivec2 wall = transposeAxes ? ivec2(y,x) : ivec2(x,y);
-      if (texelFetch(tiles, wall, 0).r != 2u) continue;
+      uint obstacle = texelFetch(tiles, wall, 0).r;
+      if (obstacle != 2u && obstacle != 4u) continue;
       float bottom = float(y) - p.y;
       float top = bottom + 1.0;
       float start = p.y + depth * bottom / (bottom < 0.0 ? nearDepth : farDepth);
@@ -95,16 +97,16 @@ void main() {
                       - smoothstep(vec2(-0.75), vec2(0.75), delta - 0.5);
         halo += coverage.x * coverage.y;
       }
-      if (tile != 0u) continue;
+      if (tile != 0u && tile != 3u) continue;
       float visible = penumbra ? softVisibility(point, center) : visibility(center, point);
       light += visible * exp(-0.58 * pow(distanceToLight, 1.3)) *
                (1.0 - smoothstep(3.5, 4.0, distanceToLight));
     }
   }
-  vec3 color = tile == 2u ? vec3(50,52,54) :
+  vec3 color = (tile == 2u || tile == 4u) ? vec3(50,52,54) :
                tile == 1u ? vec3(232,190,82) : vec3(68,76,86);
   vec2 edgePixels = (1.0 - fract(point)) * resolution / vec2(size);
-  if (tile != 2u && min(edgePixels.x, edgePixels.y) < 1.0) color *= 0.92;
+  if (tile != 2u && tile != 4u && min(edgePixels.x, edgePixels.y) < 1.0) color *= 0.92;
   color += (1.0 - exp(-light)) * vec3(155,112,52);
   color += halo * vec3(23,27,19);
   pixel = vec4(color / 255.0, 1);

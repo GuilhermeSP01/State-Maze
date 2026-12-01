@@ -1,16 +1,42 @@
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import type { Tile } from '@state-maze/stages';
-import { isFloor, mapWidth, resizeMap, tileNames, type Draft } from './editor';
+import type { SpecialTile, Tile } from '@state-maze/stages';
+import { isGroup, isStartTile, isTile, portalGroups } from '@state-maze/stages/tiles';
+import { isDoorOpen } from '@state-maze/game-core';
+import { groupColor, tileMark } from '@state-maze/game-core/tileAppearance';
+import { mapWidth, resizeMap, specialNames, tileNames, type Draft } from './editor';
 
-const tiles: Tile[] = [0, 1, 2];
-type Brush = Tile | 'start';
+type GroupBrush = 'portal' | 'switch' | 'door';
+type Brush = Tile | 'start' | GroupBrush;
+const tiles = [0, 1, 2] as const;
+const specialBrushes: SpecialTile[] = [
+  { kind: 'neutral' }, { kind: 'brake' },
+  { kind: 'deflector', orientation: '/' }, { kind: 'deflector', orientation: '\\' },
+  { kind: 'oneWay', direction: 'up' }, { kind: 'oneWay', direction: 'right' },
+  { kind: 'oneWay', direction: 'down' }, { kind: 'oneWay', direction: 'left' },
+];
+const groupBrushes: GroupBrush[] = ['portal', 'switch', 'door'];
+
+export function tileDescription(tile: Tile, doors: Draft['doorGroups'] = {}) {
+  if (typeof tile === 'number') return tileNames[tile];
+  const label = specialNames[tile.kind];
+  if (tile.kind === 'door') return `${label} ${tile.group}, ${isDoorOpen(doors, tile.group) ? 'aberta' : 'fechada'}`;
+  if ('group' in tile) return `${label} ${tile.group}`;
+  if (tile.kind === 'deflector' || tile.kind === 'oneWay') return `${label} ${tileMark(tile)}`;
+  return label;
+}
 
 export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draft: Draft) => void }) {
-  const { map, playerStart } = draft;
+  const { map, playerStart, doorGroups = {} } = draft;
+  const portals = portalGroups(map);
+  const unpaired = [...portals].filter(([, positions]) => positions.length !== 2);
+  const linkedGroups = [...new Set(map.flatMap(row => row.flatMap(tile =>
+    typeof tile === 'object' && (tile?.kind === 'door' || tile?.kind === 'switch') ? [tile.group] : [],
+  )))].sort();
   const width = mapWidth(map);
   const [rows, setRows] = useState(String(map.length || 1));
   const [columns, setColumns] = useState(String(width || 1));
   const [brush, setBrush] = useState<Brush>(0);
+  const [group, setGroup] = useState('A');
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState({ row: 0, column: 0 });
   const activeRow = Math.min(cursor.row, map.length - 1);
@@ -35,7 +61,7 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
   function resize(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const resized = resizeMap(map, Number(rows), Number(columns));
-    const start = playerStart && isFloor(resized[playerStart.row]?.[playerStart.column])
+    const start = playerStart && isStartTile(resized[playerStart.row]?.[playerStart.column])
       ? playerStart : null;
     setCursor({ row: Math.min(cursor.row, resized.length - 1), column: Math.min(cursor.column, mapWidth(resized) - 1) });
     setError('');
@@ -45,21 +71,26 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
   function paint(row: number, column: number) {
     setError('');
     if (brush === 'start') {
-      if (!isFloor(map[row]?.[column])) {
-        setError('Escolha um piso para marcar a posição inicial.');
+      if (!isStartTile(map[row]?.[column])) {
+        setError('Escolha um piso comum ou neutro para marcar a posição inicial.');
         return;
       }
       onChange({ ...draft, playerStart: { row, column } });
       return;
     }
+    if (typeof brush === 'string' && !isGroup(group)) {
+      setError('Use de 1 a 24 letras, números, hífens ou sublinhados para identificar o grupo.');
+      return;
+    }
+    const tile = typeof brush === 'string' ? { kind: brush, group } : brush;
     const updated = map.map((line, index) => {
       if (index !== row) return line;
       const copy = Array.from({ length: Math.max(line.length, column + 1) }, (_, cell) => line[cell] ?? 0);
-      copy[column] = brush;
+      copy[column] = tile;
       return copy;
     });
     const atStart = playerStart?.row === row && playerStart.column === column;
-    onChange({ ...draft, map: updated, playerStart: brush === 2 && atStart ? null : playerStart });
+    onChange({ ...draft, map: updated, playerStart: !isStartTile(tile) && atStart ? null : playerStart });
   }
 
   return (
@@ -82,11 +113,38 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
             {tileNames[tile]}
           </button>
         ))}
+        {specialBrushes.map(tile => (
+          <button key={tileDescription(tile)} type="button" aria-pressed={brush === tile} onClick={() => setBrush(tile)}>
+            {tileDescription(tile)}
+          </button>
+        ))}
+        {groupBrushes.map(kind => (
+          <button key={kind} type="button" aria-pressed={brush === kind} onClick={() => setBrush(kind)}>
+            {specialNames[kind]}
+          </button>
+        ))}
         <button type="button" aria-pressed={brush === 'start'} onClick={() => setBrush('start')}>
           <span className="start-marker" aria-hidden="true" />
           Posição inicial
         </button>
       </div>
+      {typeof brush === 'string' && brush !== 'start' && (
+        <label>Grupo <input value={group} maxLength={24} onChange={event => { setGroup(event.target.value); setError(''); }} /></label>
+      )}
+      {linkedGroups.length > 0 && (
+        <fieldset className="door-settings">
+          <legend>Portas abertas no início</legend>
+          {linkedGroups.map(id => (
+            <label key={id}><input type="checkbox" checked={isDoorOpen(doorGroups, id)} onChange={event =>
+              onChange({ ...draft, doorGroups: { ...doorGroups, [id]: event.target.checked } })
+            } /> {id}</label>
+          ))}
+        </fieldset>
+      )}
+      {unpaired.length > 0 && (
+        <p className="message error" role="status">Cada grupo de portais precisa de duas peças. {unpaired.map(([id, positions]) =>
+          `${id} (${positions.length}/2)`).join(', ')}</p>
+      )}
       {error && <p className="message error" role="alert">{error}</p>}
       {width > 0 && <p className="hint" id="board-instructions">Use as setas para navegar pela grade e Enter ou Espaço para aplicar a ferramenta.</p>}
       <div className="board-scroll">
@@ -94,19 +152,23 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
           <div className="board" role="group" aria-label="Células da fase" aria-describedby="board-instructions" style={{ gridTemplateColumns: `repeat(${width}, var(--cell-size))` }}>
             {map.flatMap((line, row) => Array.from({ length: width }, (_, column) => {
               const tile = line[column];
-              const label = tileNames[tile] ?? (column < line.length ? 'Peça inválida' : 'Célula ausente');
+              const label = isTile(tile) ? tileDescription(tile, doorGroups) : column < line.length ? 'Peça inválida' : 'Célula ausente';
+              const special = isTile(tile) && typeof tile === 'object' ? tile : null;
+              const invalidPair = special?.kind === 'portal' && portals.get(special.group)?.length !== 2;
               const atStart = playerStart?.row === row && playerStart.column === column;
               return (
                 <button
                   type="button"
                   key={`${row}:${column}`}
-                  className={`cell tile-${tile}`}
-                  aria-label={`Linha ${row + 1}, coluna ${column + 1}, ${label}${atStart ? ', posição inicial' : ''}`}
+                  className={`cell tile-${special?.kind ?? (typeof tile === 'number' ? tile : 'unknown')}`}
+                  data-unpaired={invalidPair || undefined}
+                  aria-label={`Linha ${row + 1}, coluna ${column + 1}, ${label}${invalidPair ? ', grupo de portal incompleto ou excedente' : ''}${atStart ? ', posição inicial' : ''}`}
                   tabIndex={row === activeRow && column === activeColumn ? 0 : -1}
                   onFocus={() => setCursor({ row, column })}
                   onKeyDown={event => moveFocus(event, row, column)}
                   onClick={() => paint(row, column)}
                 >
+                  {special && <SpecialTileMark tile={special} doors={doorGroups} />}
                   {atStart && <span className="start-marker" aria-hidden="true" />}
                 </button>
               );
@@ -121,5 +183,15 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
         </div>
       )}
     </section>
+  );
+}
+
+export function SpecialTileMark({ tile, doors }: { tile: SpecialTile; doors?: Draft['doorGroups'] }) {
+  const group = 'group' in tile ? tile.group : undefined;
+  return (
+    <span className="tile-mark" aria-hidden="true" title={group} style={group ? { color: groupColor(group) } : undefined}>
+      {tileMark(tile, doors)}
+      {group && <small>{group}</small>}
+    </span>
   );
 }

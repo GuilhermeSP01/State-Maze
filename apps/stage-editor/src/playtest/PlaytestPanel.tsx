@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createGameState, planMove, type Direction, type GameState } from '@state-maze/game-core';
 import type { StageDefinition } from '@state-maze/stages';
 import { directions, type SearchLimits, type SearchProgress, type SearchResult, type SolverMessage } from './solver';
+import { SpecialTileMark, tileDescription } from '../BoardEditor';
 import './playtest.css';
 
 const limits: SearchLimits = { maxStates: 30_000, maxMilliseconds: 5_000, maxSolutions: 8 };
@@ -64,7 +65,7 @@ function searchStatus(search: Search): string {
 
 export function PlaytestPanel({ stage }: { stage: StageDefinition }) {
   const stageKey = JSON.stringify([
-    stage.id, stage.worldId, stage.number, stage.playerStart.row, stage.playerStart.column, stage.map,
+    stage.id, stage.worldId, stage.number, stage.playerStart.row, stage.playerStart.column, stage.map, stage.doorGroups,
   ]);
   return <StagePlaytest key={stageKey} stage={stage} />;
 }
@@ -166,9 +167,11 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
               <tr key={rowIndex}>
                 {row.map((tile, column) => {
                   const player = game.player.row === rowIndex && game.player.column === column;
-                  const description = ['Piso apagado', 'Piso aceso', 'Parede'][tile];
+                  const special = typeof tile === 'object';
+                  const description = tileDescription(tile, game.doorGroups);
                   return (
-                    <td key={column} data-tile={tile} aria-label={player ? `Jogador, ${description}` : description}>
+                    <td key={column} data-tile={special ? tile.kind : tile} aria-label={player ? `Jogador, ${description}` : description}>
+                      {special && <SpecialTileMark tile={tile} doors={game.doorGroups} />}
                       {player && <span className="stage-playtest__player" aria-hidden="true" />}
                     </td>
                   );

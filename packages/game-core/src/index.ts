@@ -1,11 +1,13 @@
-import type { Position, StageDefinition, Tile } from '@state-maze/stages';
+import type { Direction, DoorGroups, Position, StageDefinition, Tile } from '@state-maze/stages';
+import { portalGroups } from '@state-maze/stages/tiles';
 
-export type Direction = 'up' | 'down' | 'left' | 'right';
+export type { Direction } from '@state-maze/stages';
 
 export type GameState = {
   readonly map: readonly (readonly Tile[])[];
   readonly player: Position;
   readonly completed: boolean;
+  readonly doorGroups: DoorGroups;
 };
 
 const offsets: Record<Direction, Position> = {
@@ -15,53 +17,121 @@ const offsets: Record<Direction, Position> = {
   right: { row: 0, column: 1 },
 };
 
+const reflections = {
+  '/': { up: 'right', right: 'up', down: 'left', left: 'down' },
+  '\\': { up: 'left', left: 'up', down: 'right', right: 'down' },
+} as const;
+
+export function isDoorOpen(groups: DoorGroups, group: string): boolean {
+  return Object.hasOwn(groups, group) && groups[group];
+}
+
 export function createGameState(stage: StageDefinition): GameState {
   return {
     map: stage.map.map((row) => [...row]),
     player: { ...stage.playerStart },
     completed: false,
+    doorGroups: { ...stage.doorGroups },
   };
 }
 
+type MoveStep = {
+  readonly direction: Direction;
+  readonly doorGroups: DoorGroups;
+  readonly floor?: 0 | 1;
+  readonly teleport?: true;
+};
+
 export type MovePlan = {
   readonly state: GameState;
-  /** Entered cells in travel order; the starting cell is excluded. */
+  /** Visited cells, including each portal exit, in travel order. */
   readonly path: readonly Position[];
-};
+} & (
+  | { readonly steps?: never; readonly finalDirection?: never }
+  | {
+    /** Effects at each corresponding path position. */
+    readonly steps: readonly MoveStep[];
+    readonly finalDirection: Direction;
+  }
+);
 
 export function movePlayer(state: GameState, direction: Direction): GameState {
   return planMove(state, direction).state;
 }
 
 export function planMove(state: GameState, direction: Direction): MovePlan {
-  if (state.completed) return { state, path: [] };
+  const blocked = { state, path: [] };
+  if (state.completed) return blocked;
 
-  const offset = offsets[direction];
   let { row, column } = state.player;
+  let doorGroups = state.doorGroups;
+  let portals: ReturnType<typeof portalGroups> | undefined;
   let map: Tile[][] | undefined;
   const path: Position[] = [];
+  const steps: MoveStep[] = [];
+  const seen = new Set<string>();
 
   while (true) {
+    const offset = offsets[direction];
     const nextRow = row + offset.row;
     const nextColumn = column + offset.column;
-    const tile = state.map[nextRow]?.[nextColumn];
+    const tile = (map ?? state.map)[nextRow]?.[nextColumn];
     if (tile === undefined || tile === 2) break;
+    if (typeof tile === 'object') {
+      if (tile.kind === 'oneWay' && direction !== tile.direction) break;
+      if (tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group)) break;
+      if (tile.kind === 'switch') {
+        doorGroups = { ...doorGroups, [tile.group]: !isDoorOpen(doorGroups, tile.group) };
+      }
+    }
 
-    map ??= state.map.map((tiles) => [...tiles]);
-    map[nextRow][nextColumn] = tile === 0 ? 1 : 0;
     row = nextRow;
     column = nextColumn;
+    let floor: 0 | 1 | undefined;
+    if (tile === 0 || tile === 1) {
+      map ??= state.map.map((tiles) => [...tiles]);
+      floor = tile === 0 ? 1 : 0;
+      map[row][column] = floor;
+    }
     path.push({ row, column });
+    steps.push({ direction, doorGroups, floor });
+
+    if (typeof tile !== 'object') continue;
+    if (tile.kind === 'brake') break;
+    if (tile.kind === 'deflector') {
+      direction = reflections[tile.orientation][direction];
+    } else if (tile.kind === 'portal') {
+      portals ??= portalGroups(state.map);
+      const pair = portals.get(tile.group);
+      if (pair?.length === 2) {
+        const [first, second] = pair;
+        const exit = first.row === row && first.column === column ? second : first;
+        ({ row, column } = exit);
+        path.push(exit);
+        steps.push({ direction, doorGroups, teleport: true });
+      }
+    } else {
+      continue;
+    }
+
+    // A loop must pass a portal or deflector. Floor states never affect routing.
+    const openGroups = Object.keys(doorGroups).filter(group => doorGroups[group]).sort();
+    const key = JSON.stringify([row, column, direction, openGroups]);
+    if (seen.has(key)) return blocked;
+    seen.add(key);
   }
 
-  if (!map) return { state, path };
-
+  if (!path.length) return blocked;
+  const resultMap = map ?? state.map;
   return {
     path,
+    steps,
+    finalDirection: direction,
     state: {
-      map,
+      map: resultMap,
       player: { row, column },
-      completed: map.every((tiles) => tiles.every((tile) => tile === 1 || tile === 2)),
+      doorGroups,
+      completed: resultMap.every(tiles => tiles.every(tile => tile !== 0)),
     },
   };
 }
