@@ -180,15 +180,25 @@ it('renders independently sized boards during a vertical transition and keeps bo
   expect(arrow.getAttribute('aria-label')).toBe('Saída para outra tela, para baixo');
   expect(arrow.querySelector('.special-tile')?.getAttribute('data-direction')).toBe('down');
 
-  let frame: FrameRequestCallback;
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrameId = 0;
   let now = 0;
   function advance(timestamp: number) {
     now = timestamp;
-    return act(() => frame(timestamp));
+    return act(() => {
+      const pending = [...frames];
+      for (const [id, callback] of pending) {
+        if (frames.delete(id)) callback(timestamp);
+      }
+    });
   }
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1; });
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++nextFrameId, callback);
+    return nextFrameId;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
   await play('ArrowDown');
   await advance(65);
   await advance(185);

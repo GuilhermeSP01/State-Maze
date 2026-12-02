@@ -14,9 +14,10 @@ void main() {
   gl_Position = vec4(corner * 2.0 - 1.0, 0, 1);
 }`;
 
-function createRenderer(canvas: HTMLCanvasElement) {
+function prepareRenderer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false });
   if (!gl) return null;
+  const parallelCompile = gl.getExtension('KHR_parallel_shader_compile');
   const program = gl.createProgram();
   if (!program) return null;
   for (const [type, source] of [[gl.VERTEX_SHADER, vertexSource], [gl.FRAGMENT_SHADER, fragmentSource]] as const) {
@@ -31,10 +32,20 @@ function createRenderer(canvas: HTMLCanvasElement) {
     gl.deleteShader(shader);
   }
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    gl.deleteProgram(program);
-    return null;
-  }
+  return {
+    ready: () => !parallelCompile || gl.getProgramParameter(program, parallelCompile.COMPLETION_STATUS_KHR),
+    finish() {
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        gl.deleteProgram(program);
+        return null;
+      }
+      return createDrawingContext(gl, canvas, program);
+    },
+    cancel: () => gl.deleteProgram(program),
+  };
+}
+
+function createDrawingContext(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, program: WebGLProgram) {
   gl.useProgram(program);
   const texture = gl.createTexture();
   if (!texture) {
@@ -90,13 +101,37 @@ function createRenderer(canvas: HTMLCanvasElement) {
 
 export default function BoardLighting({ map, doorGroups, options }: { map: GameState['map']; doorGroups: GameState['doorGroups']; options: LightingOptions }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const renderer = useRef<ReturnType<typeof createRenderer>>(null);
+  const renderer = useRef<ReturnType<typeof createDrawingContext>>(null);
+  const latest = useRef({ map, doorGroups, options });
   const [generation, setGeneration] = useState(0);
   useLayoutEffect(() => {
     const element = canvas.current!;
-    renderer.current = createRenderer(element);
+    let frame = 0;
+    let pending: ReturnType<typeof prepareRenderer> = null;
+
+    function finishWhenReady() {
+      if (!pending) return;
+      if (!pending.ready()) {
+        frame = requestAnimationFrame(finishWhenReady);
+        return;
+      }
+      renderer.current = pending.finish();
+      pending = null;
+      const current = latest.current;
+      renderer.current?.draw(current.map, current.doorGroups, current.options);
+    }
+
+    // Let the CSS board paint before starting WebGL setup.
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        pending = prepareRenderer(element);
+        finishWhenReady();
+      });
+    });
     const lost = (event: Event) => {
       event.preventDefault();
+      cancelAnimationFrame(frame);
+      pending = null;
       element.hidden = true;
       renderer.current = null;
     };
@@ -104,14 +139,18 @@ export default function BoardLighting({ map, doorGroups, options }: { map: GameS
     element.addEventListener('webglcontextlost', lost);
     element.addEventListener('webglcontextrestored', restored);
     return () => {
+      cancelAnimationFrame(frame);
+      pending?.cancel();
       element.removeEventListener('webglcontextlost', lost);
       element.removeEventListener('webglcontextrestored', restored);
       renderer.current?.dispose();
+      renderer.current = null;
     };
   }, [generation]);
   useLayoutEffect(() => {
+    latest.current = { map, doorGroups, options };
     renderer.current?.draw(map, doorGroups, options);
-  }, [map, doorGroups, options, generation]);
+  }, [map, doorGroups, options]);
 
   return <canvas className="board-lighting" aria-hidden="true" ref={canvas} />;
 }

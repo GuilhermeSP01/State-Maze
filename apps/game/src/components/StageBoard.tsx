@@ -1,4 +1,4 @@
-import type { CSSProperties, RefObject } from 'react';
+import { memo, type CSSProperties, type RefObject } from 'react';
 import type { Position } from '@state-maze/stages';
 import { isDoorOpen, type Direction, type GameState } from '@state-maze/game-core';
 import { groupColor, tileAppearance, tileMark } from '@state-maze/game-core/tileAppearance';
@@ -91,7 +91,6 @@ type BoardGridProps = Pick<StageBoardProps, 'game' | 'visualPosition' | 'reactio
 };
 
 function BoardGrid({ game, visualPosition, reaction, lighting, transform, playerOpacity, interaction }: BoardGridProps) {
-  const { t } = useTranslation();
   const playerTile = game.map[game.player.row][game.player.column];
 
   return (
@@ -108,15 +107,50 @@ function BoardGrid({ game, visualPosition, reaction, lighting, transform, player
         transform,
       }}
     >
-      {game.map.map((row, rowIndex) => (
+      <BoardTiles map={game.map} doorGroups={game.doorGroups} playerRow={game.player.row} playerColumn={game.player.column} />
+      <BoardLighting map={game.map} doorGroups={game.doorGroups} options={lighting} />
+      <span
+        className="stage-player"
+        aria-hidden="true"
+        style={{
+          width: `${50 / game.map[0].length}%`,
+          left: `${((visualPosition.column + 0.5) / game.map[0].length) * 100}%`,
+          top: `${((visualPosition.row + 0.5) / game.map.length) * 100}%`,
+          opacity: playerOpacity,
+        }}
+      >
+        <span
+          key={reaction.sequence}
+          className="player-body"
+          data-phase={reaction.phase}
+          data-direction={reaction.direction}
+          data-lit={playerTile === 1 || (typeof playerTile === 'object' && playerTile.kind === 'corner' && playerTile.floor === 1)}
+        >
+          <span className="player-eyes" data-gaze={reaction.gaze} />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+const BoardTiles = memo(function BoardTiles({ map, doorGroups, playerRow, playerColumn }: {
+  map: GameState['map'];
+  doorGroups: GameState['doorGroups'];
+  playerRow: number;
+  playerColumn: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {map.map((row, rowIndex) => (
         <div className="stage-board-row" role="row" key={rowIndex}>
           {row.map((tile, columnIndex) => {
-            const hasPlayer = game.player.row === rowIndex && game.player.column === columnIndex;
+            const hasPlayer = playerRow === rowIndex && playerColumn === columnIndex;
 
             const special = typeof tile === 'object';
             const group = special && 'group' in tile ? tile.group : undefined;
-            const mark = special ? tileMark(tile, game.doorGroups) : '';
-            const closedDoor = special && tile.kind === 'door' && !isDoorOpen(game.doorGroups, tile.group);
+            const mark = special ? tileMark(tile, doorGroups) : '';
+            const closedDoor = special && tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group);
             const label = special && tile.kind === 'corner'
               ? t('board.corner', {
                 corner: t(`board.corners.${tile.corner}`),
@@ -142,7 +176,7 @@ function BoardGrid({ game, visualPosition, reaction, lighting, transform, player
                 {special && (
                   <span
                     className="special-tile"
-                    {...tileAppearance(tile, game.doorGroups)}
+                    {...tileAppearance(tile, doorGroups)}
                     aria-hidden="true"
                     style={group ? { '--tile-group-color': groupColor(group) } as CSSProperties : undefined}
                   >
@@ -154,27 +188,6 @@ function BoardGrid({ game, visualPosition, reaction, lighting, transform, player
           })}
         </div>
       ))}
-      <BoardLighting map={game.map} doorGroups={game.doorGroups} options={lighting} />
-      <span
-        className="stage-player"
-        aria-hidden="true"
-        style={{
-          width: `${50 / game.map[0].length}%`,
-          left: `${((visualPosition.column + 0.5) / game.map[0].length) * 100}%`,
-          top: `${((visualPosition.row + 0.5) / game.map.length) * 100}%`,
-          opacity: playerOpacity,
-        }}
-      >
-        <span
-          key={reaction.sequence}
-          className="player-body"
-          data-phase={reaction.phase}
-          data-direction={reaction.direction}
-          data-lit={playerTile === 1 || (typeof playerTile === 'object' && playerTile.kind === 'corner' && playerTile.floor === 1)}
-        >
-          <span className="player-eyes" data-gaze={reaction.gaze} />
-        </span>
-      </span>
-    </div>
+    </>
   );
-}
+});

@@ -17,9 +17,17 @@ export async function loadStage(stageId: string): Promise<StageDefinition | null
   return load ? load() : null;
 }
 
-export async function listStages() {
-  const stages = await Promise.all([...loaders.values()].map((load) => load()));
-  return stages.map(({ id, worldId, number }) => ({ id, worldId, number }));
+type StageSummary = Pick<StageDefinition, 'id' | 'worldId' | 'number'>;
+let catalog: Promise<StageSummary[]> | undefined;
+
+export function listStages(): Promise<StageSummary[]> {
+  catalog ??= Promise.all([...loaders.values()].map((load) => load()))
+    .then(stages => stages.map(({ id, worldId, number }) => ({ id, worldId, number })))
+    .catch(error => {
+      catalog = undefined;
+      throw error;
+    });
+  return catalog;
 }
 
 export function getWorldStages(stages: Awaited<ReturnType<typeof listStages>>, worldId: string) {
