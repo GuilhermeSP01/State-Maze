@@ -152,6 +152,7 @@
 }
 
 .stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile[data-kind="oneWay"]::before,
+.stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile[data-kind="oneWay"]::after,
 .stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile-legacy {
   filter: brightness(2.7);
 }

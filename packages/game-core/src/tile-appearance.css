@@ -49,11 +49,19 @@
   filter: drop-shadow(0 1px #35414a);
 }
 
-.special-tile[data-kind='oneWay']::before {
-  inset: 15%;
+.special-tile[data-kind='oneWay']::before,
+.special-tile[data-kind='oneWay']::after {
+  inset: 0;
   background: #34474e;
-  clip-path: polygon(0 39%, 53% 39%, 53% 13%, 100% 50%, 53% 87%, 53% 61%, 0 61%);
   transform: rotate(var(--tile-angle, 0deg));
+}
+
+.special-tile[data-kind='oneWay']::before {
+  clip-path: polygon(20% 24%, 32% 24%, 56% 50%, 32% 76%, 20% 76%, 44% 50%);
+}
+
+.special-tile[data-kind='oneWay']::after {
+  clip-path: polygon(44% 24%, 56% 24%, 80% 50%, 56% 76%, 44% 76%, 68% 50%);
 }
 
 .special-tile[data-direction='down'] { --tile-angle: 90deg; }
@@ -80,14 +88,37 @@
   background: color-mix(in srgb, #818c8f 45%, var(--tile-group-color));
 }
 
-.special-tile[data-kind='door']::before {
-  inset: 0;
-  border-inline: max(2px, 8cqi) solid var(--tile-group-color);
-  box-shadow: inset max(2px, 6cqi) 0 #393b3c, inset min(-2px, -6cqi) 0 #393b3c;
+@property --iris-opening {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
 }
 
-.special-tile[data-kind='door'][data-open='false']::before {
-  background: repeating-linear-gradient(90deg, #393b3c 0 17%, #62696b 17% 22%);
+.special-tile[data-kind='door']::before {
+  inset: 15%;
+  clip-path: polygon(28% 0, 72% 0, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0 72%, 0 28%);
+  background: #4d565a;
+  background: repeating-conic-gradient(from 22.5deg, #4d565a 0deg, #687276 44deg, #31383b 45deg);
+  mask-image: radial-gradient(circle, transparent var(--iris-opening, 0%), #000 calc(var(--iris-opening, 0%) + 1%));
+}
+
+.special-tile[data-kind='door'][data-open='true']::before {
+  --iris-opening: 100%;
+}
+
+.special-tile[data-kind='door']::after {
+  inset: 9%;
+  background: var(--tile-group-color);
+  clip-path: polygon(evenodd,
+    28% 0, 72% 0, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0 72%, 0 28%, 28% 0,
+    31% 8%, 69% 8%, 92% 31%, 92% 69%, 69% 92%, 31% 92%, 8% 69%, 8% 31%, 31% 8%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .special-tile[data-kind='door']::before {
+    transition: --iris-opening 65ms ease-out;
+  }
 }
 
 .special-tile-group {
