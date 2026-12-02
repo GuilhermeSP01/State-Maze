@@ -1,3 +1,25 @@
+.stage-board-viewport {
+  position: relative;
+}
+
+.stage-board-viewport[data-transition] {
+  container-type: inline-size;
+  overflow: clip;
+}
+
+.stage-board-viewport[data-transition] > .stage-board {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.stage-board-viewport > .stage-board[aria-hidden="true"] {
+  pointer-events: none;
+}
+
+.stage-board-viewport[data-input-enabled] {
+  touch-action: none;
+}
+
 .stage-board {
   position: relative;
   container-type: inline-size;
@@ -7,10 +29,6 @@
   border-radius: 5px;
   box-shadow: 0 0 0 1px rgb(255 255 255 / 4%), 0 5px 9px rgb(0 0 0 / 23%);
   user-select: none;
-}
-
-.stage-board[tabindex="0"] {
-  touch-action: none;
 }
 
 .stage-board-row {

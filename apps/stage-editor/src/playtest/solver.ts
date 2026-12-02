@@ -29,10 +29,14 @@ type Node = {
   move?: Direction;
 };
 
-function stateKey({ player, map, doorGroups }: GameState): string {
-  const floors = map.map(row => row.map(tile => floorState(tile) ?? '-').join('')).join('/');
-  const openGroups = Object.keys(doorGroups).filter(group => doorGroups[group]).sort().join(',');
-  return `${player.row},${player.column}:${floors}:${openGroups}`;
+function floorKey(map: GameState['map']): string {
+  return map.map(row => row.map(tile => floorState(tile) ?? '-').join('')).join('/');
+}
+
+function stateKey({ player, map, screenId, screens, doorGroups }: GameState): string {
+  const floors = screens?.map(screen => floorKey(screen.map)) ?? [floorKey(map)];
+  const openGroups = Object.keys(doorGroups).filter(group => doorGroups[group]).sort();
+  return JSON.stringify([screenId, player.row, player.column, floors, openGroups]);
 }
 
 function solution(node: Node, lastMove: Direction): Direction[] {

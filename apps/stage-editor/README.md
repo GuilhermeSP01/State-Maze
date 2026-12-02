@@ -13,6 +13,8 @@ Use **Nova fase** para começar ou selecione uma fase publicada ou um rascunho. 
 
 Você pode salvar rascunhos incompletos e testar uma grade válida antes de escolher o mundo e o número. A publicação exige esses dados e atualiza a versão jogável no próximo build e deploy.
 
+Uma fase pode conter várias telas de tamanhos diferentes. Para conectar duas telas, coloque uma saída na borda e aponte a seta para fora. Escolha a tela de destino e um piso comum ou neutro na borda oposta. Adicione outra saída para criar um caminho de volta. O teste preserva os pisos visitados e o estado das portas ao mudar de tela.
+
 Use **Novo mundo** em **Dados da fase** para criar um mundo. Informe o título em inglês e, se desejar, em português do Brasil. **Gerar fase** abre um novo mapa editável cuja solução foi verificada pelas regras do jogo.
 
 Em **Testar fase**, use o modo manual para jogar com as setas do teclado ou com os botões de direção. Cada deslizamento válido conta como um movimento. No modo automático, **Buscar solução** calcula o mínimo exato e lista até oito alternativas de reprodução, incluindo a solução mais curta. A busca pode ser cancelada. Se atingir seus limites, o painel informa o que foi possível comprovar.

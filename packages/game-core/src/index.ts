@@ -1,11 +1,16 @@
-import type { Direction, DoorGroups, Position, StageDefinition, Tile, WallCorner } from '@state-maze/stages';
-import { portalGroups } from '@state-maze/stages/tiles';
+import type {
+  Direction, DoorGroups, Position, ScreenDefinition, ScreenPosition, StageDefinition, Tile, WallCorner,
+} from '@state-maze/stages';
+import { isStartTile, portalGroups } from '@state-maze/stages/tiles';
 
 export type { Direction } from '@state-maze/stages';
 
 export type GameState = {
+  /** Map and local player position on the active screen. */
   readonly map: readonly (readonly Tile[])[];
   readonly player: Position;
+  readonly screenId?: string;
+  readonly screens?: readonly ScreenDefinition[];
   readonly completed: boolean;
   readonly doorGroups: DoorGroups;
 };
@@ -41,11 +46,25 @@ export function isDoorOpen(groups: DoorGroups, group: string): boolean {
 }
 
 export function createGameState(stage: StageDefinition): GameState {
+  const doorGroups = { ...stage.doorGroups };
+  if (stage.schemaVersion === 3) {
+    const { screenId, row, column } = stage.playerStart;
+    const screens = stage.screens.map(({ id, map }) => ({ id, map: map.map(tiles => [...tiles]) }));
+    return {
+      screens,
+      screenId,
+      map: screens.find(screen => screen.id === screenId)?.map ?? [],
+      player: { row, column },
+      completed: false,
+      doorGroups,
+    };
+  }
+
   return {
     map: stage.map.map((row) => [...row]),
     player: { ...stage.playerStart },
     completed: false,
-    doorGroups: { ...stage.doorGroups },
+    doorGroups,
   };
 }
 
@@ -58,19 +77,24 @@ type MoveStep = {
 
 export type MovePlan = {
   readonly state: GameState;
-  /** Visited cells, including each portal exit, in travel order. */
+  /** Visited cells on the starting screen, including portal exits and the screen exit. */
   readonly path: readonly Position[];
 } & (
-  | { readonly steps?: never; readonly finalDirection?: never }
+  | { readonly steps?: never; readonly finalDirection?: never; readonly transition?: never }
   | {
     /** Effects at each corresponding path position. */
     readonly steps: readonly MoveStep[];
     readonly finalDirection: Direction;
+    readonly transition?: { readonly direction: Direction };
   }
 );
 
 export function movePlayer(state: GameState, direction: Direction): GameState {
   return planMove(state, direction).state;
+}
+
+function isMapComplete(map: GameState['map']): boolean {
+  return map.every(row => row.every(tile => floorState(tile) !== 0));
 }
 
 export function planMove(state: GameState, direction: Direction): MovePlan {
@@ -84,6 +108,7 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
   let doorGroups = state.doorGroups;
   let portals: ReturnType<typeof portalGroups> | undefined;
   let map: Tile[][] | undefined;
+  let arrival: { screen: ScreenDefinition; target: ScreenPosition } | undefined;
   const path: Position[] = [];
   const steps: MoveStep[] = [];
   const seen = new Set<string>();
@@ -101,6 +126,16 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
         if (turn === undefined) break;
       }
       if (tile.kind === 'oneWay' && direction !== tile.direction) break;
+      if (tile.kind === 'exit') {
+        const { target } = tile;
+        if (direction !== tile.direction || !target || target.screenId === state.screenId) break;
+        if (!Number.isSafeInteger(target.row) || !Number.isSafeInteger(target.column)) break;
+        const screen = state.screens?.find(screen => screen.id === target.screenId);
+        if (!screen || !isStartTile(screen.map[target.row]?.[target.column])) break;
+        // The cell immediately outside the entrance must be beyond the destination map.
+        if (screen.map[target.row - offset.row]?.[target.column - offset.column] !== undefined) break;
+        arrival = { screen, target };
+      }
       if (tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group)) break;
       if (tile.kind === 'switch') {
         doorGroups = { ...doorGroups, [tile.group]: !isDoorOpen(doorGroups, tile.group) };
@@ -121,7 +156,7 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
     steps.push({ direction, doorGroups, floor });
 
     if (typeof tile !== 'object') continue;
-    if (tile.kind === 'brake') break;
+    if (arrival || tile.kind === 'brake') break;
     if (tile.kind === 'deflector') {
       direction = reflections[tile.orientation][direction];
     } else if (turn !== undefined) {
@@ -148,16 +183,36 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
   }
 
   if (!path.length) return blocked;
-  const resultMap = map ?? state.map;
+  const originMap = map ?? state.map;
+  const screenId = arrival?.screen.id ?? state.screenId;
+  let activeMap = originMap;
+  if (arrival) {
+    ({ row, column } = arrival.target);
+    activeMap = arrival.screen.map;
+    const tile = activeMap[row][column];
+    if (tile === 0 || tile === 1) {
+      const destinationMap = activeMap.map(tiles => [...tiles]);
+      destinationMap[row][column] = tile === 0 ? 1 : 0;
+      activeMap = destinationMap;
+    }
+  }
+
+  const screens = state.screens?.map(screen => {
+    if (screen.id === screenId && screen.map !== activeMap) return { ...screen, map: activeMap };
+    if (screen.id === state.screenId && screen.map !== originMap) return { ...screen, map: originMap };
+    return screen;
+  });
   return {
     path,
     steps,
     finalDirection: direction,
+    ...(arrival && { transition: { direction } }),
     state: {
-      map: resultMap,
+      map: activeMap,
       player: { row, column },
       doorGroups,
-      completed: resultMap.every(tiles => tiles.every(tile => floorState(tile) !== 0)),
+      completed: screens?.every(screen => isMapComplete(screen.map)) ?? isMapComplete(activeMap),
+      ...(screens && { screenId, screens }),
     },
   };
 }

@@ -1,14 +1,14 @@
 import { createGameState, planMove } from '@state-maze/game-core';
-import type { Position, StageDefinition } from '@state-maze/stages';
+import type { MultiScreenStage, Position, ScreenDefinition, SingleScreenStage } from '@state-maze/stages';
 import { describe, expect, it, vi } from 'vitest';
 import { solveStage } from './solver';
 
 const limits = { maxStates: 100, maxMilliseconds: 5_000, maxSolutions: 8 };
 
 function stage(
-  map: StageDefinition['map'],
+  map: SingleScreenStage['map'],
   playerStart: Position = { row: 0, column: 0 },
-): StageDefinition {
+): SingleScreenStage {
   return {
     schemaVersion: 2,
     id: 'b3ebb2de-b5d9-4915-ac03-c8d09b1afa85',
@@ -16,6 +16,17 @@ function stage(
     number: 1,
     map,
     playerStart,
+  };
+}
+
+function multiStage(screens: readonly ScreenDefinition[]): MultiScreenStage {
+  return {
+    schemaVersion: 3,
+    id: 'b3ebb2de-b5d9-4915-ac03-c8d09b1afa85',
+    worldId: 'dddff172-232d-4459-a1c8-3aa6d31d3c72',
+    number: 1,
+    screens,
+    playerStart: { screenId: 'A', row: 0, column: 0 },
   };
 }
 
@@ -141,5 +152,34 @@ it('distinguishes visits to the same board and position with different open door
   ], { row: 1, column: 1 });
   expect(solveStage(definition, limits)).toEqual({
     status: 'solved', solutions: [['up', 'down', 'right']], alternatives: 'exhausted',
+  });
+});
+
+describe('multi-screen solving', () => {
+  const neutral = { kind: 'neutral' } as const;
+  const leave = { kind: 'exit', direction: 'right', target: { screenId: 'B', row: 0, column: 0 } } as const;
+
+  it('distinguishes identical positions and floor states on different screens', () => {
+    const level = multiStage([
+      { id: 'A', map: [[neutral, leave]] },
+      { id: 'B', map: [[neutral, 0]] },
+    ]);
+    expect(solveStage(level, limits)).toEqual({
+      status: 'solved', solutions: [['right', 'right']], alternatives: 'exhausted',
+    });
+  });
+
+  it('distinguishes states whose floors changed only on an inactive screen', () => {
+    const level = multiStage([
+      { id: 'A', map: [[neutral, leave], [0, 2]] },
+      {
+        id: 'B',
+        map: [[neutral], [0], [{ kind: 'exit', direction: 'down', target: { screenId: 'A', row: 0, column: 0 } }]],
+      },
+    ]);
+    const result = solveStage(level, limits);
+    expect(result.status).toBe('solved');
+    if (result.status !== 'solved') throw new Error('Expected a solution');
+    expect(result.solutions[0]).toEqual(['right', 'down', 'down']);
   });
 });

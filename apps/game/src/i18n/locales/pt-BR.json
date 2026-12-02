@@ -62,6 +62,13 @@
       "se": "inferior direito"
     },
     "oneWay": "Piso de mão única {{mark}}",
+    "exit": "Saída para outra tela, {{direction}}",
+    "directions": {
+      "up": "para cima",
+      "down": "para baixo",
+      "left": "para a esquerda",
+      "right": "para a direita"
+    },
     "switch": "Interruptor {{group}}",
     "doorOpen": "Porta {{group}}, aberta",
     "doorClosed": "Porta {{group}}, fechada",

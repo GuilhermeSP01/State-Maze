@@ -64,6 +64,13 @@
   clip-path: polygon(44% 24%, 56% 24%, 80% 50%, 56% 76%, 44% 76%, 68% 50%);
 }
 
+.special-tile[data-kind='exit']::before {
+  inset: 23%;
+  background: #34474e;
+  transform: rotate(var(--tile-angle, 0deg));
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%, 28% 50%);
+}
+
 .special-tile[data-direction='down'] { --tile-angle: 90deg; }
 .special-tile[data-direction='left'] { --tile-angle: 180deg; }
 .special-tile[data-direction='up'] { --tile-angle: 270deg; }

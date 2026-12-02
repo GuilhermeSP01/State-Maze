@@ -4,6 +4,7 @@ import type { Direction, GameState } from '@state-maze/game-core';
 import type { Position, StageDefinition, Tile } from '@state-maze/stages';
 
 const millisecondsPerTile = 65;
+const screenTransitionDuration = 240;
 
 function restingPosition(position: Position, map: GameState['map']): Position {
   const tile = map[position.row][position.column];
@@ -24,11 +25,19 @@ export type PlayerReaction = {
 
 const idle: PlayerReaction = { phase: 'idle', direction: 'down', gaze: 'down', sequence: 0 };
 
+export type ScreenTransition = {
+  direction: Direction;
+  progress: number;
+  game: GameState;
+  visualPosition: Position;
+};
+
 type View = {
   game: GameState | null;
   visualPosition: Position | null;
   isAnimating: boolean;
   moveCount: number;
+  transition?: ScreenTransition;
 };
 
 export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
@@ -85,8 +94,9 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
       sequence: previous.sequence + 1,
     }));
     if (!plan.steps) return;
-    const { steps, finalDirection } = plan;
+    const { steps, finalDirection, transition } = plan;
     const initialDoors = initial.doorGroups;
+    const destination = restingPosition(plan.state.player, plan.state.map);
 
     function land() {
       setReaction(previous => ({
@@ -98,10 +108,19 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
       currentGame.current = plan.state;
       setView(previous => ({
         game: plan.state,
-        visualPosition: restingPosition(plan.state.player, plan.state.map),
+        visualPosition: destination,
         isAnimating: false,
         moveCount: previous.moveCount + 1,
       }));
+    }
+
+    function finishMove() {
+      frame.current = null;
+      moving.current = false;
+      land();
+      const buffered = pendingDirection.current;
+      pendingDirection.current = null;
+      if (buffered && !plan.state.completed && inputEnabled.current) requestMove(buffered);
     }
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -120,6 +139,7 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
     let map = initial.map;
     const origin = initial.player;
     let travel = direction;
+    let transitionStarted: number | undefined;
 
     function tick(timestamp: number) {
       const elapsed = Math.max(0, timestamp - started);
@@ -139,17 +159,48 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
         arrived = reached;
       }
 
+      const previous = reached === 0 ? origin : plan.path[reached - 1];
+      const game = {
+        ...initial,
+        map,
+        player: previous,
+        completed: false,
+        doorGroups: steps[reached - 1]?.doorGroups ?? initialDoors,
+      };
+
       if (reached === plan.path.length) {
-        frame.current = null;
-        moving.current = false;
-        land();
-        const buffered = pendingDirection.current;
-        pendingDirection.current = null;
-        if (buffered && !plan.state.completed && inputEnabled.current) requestMove(buffered);
+        if (!transition) {
+          finishMove();
+          return;
+        }
+        if (transitionStarted === undefined) {
+          transitionStarted = timestamp;
+          setReaction(current => ({
+            ...current,
+            direction: transition.direction,
+            gaze: pendingDirection.current ?? transition.direction,
+          }));
+        }
+        const progress = (timestamp - transitionStarted) / screenTransitionDuration;
+        if (progress >= 1) {
+          finishMove();
+          return;
+        }
+        setView(view => ({
+          ...view,
+          game,
+          visualPosition: restingPosition(previous, map),
+          transition: {
+            direction: transition.direction,
+            progress,
+            game: plan.state,
+            visualPosition: destination,
+          },
+        }));
+        frame.current = requestAnimationFrame(tick);
         return;
       }
 
-      const previous = reached === 0 ? origin : plan.path[reached - 1];
       const next = plan.path[reached];
       const step = steps[reached];
       if (step.direction !== travel) {
@@ -161,7 +212,7 @@ export function useAnimatedGame(stage: StageDefinition | null, enabled = true) {
       const to = restingPosition(next, map);
       setView(view => ({
         ...view,
-        game: { map, player: previous, completed: false, doorGroups: steps[reached - 1]?.doorGroups ?? initialDoors },
+        game,
         visualPosition: {
           row: from.row + (to.row - from.row) * fraction,
           column: from.column + (to.column - from.column) * fraction,

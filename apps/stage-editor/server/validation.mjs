@@ -1,4 +1,4 @@
-import { isDoorGroups, isStartTile, isTile, portalGroups } from '@state-maze/stages/tiles';
+import { isDoorGroups, isGroup, isStartTile, isTile, portalGroups, validateScreens } from '@state-maze/stages/tiles';
 
 export class RequestError extends Error {
   constructor(status, message) {
@@ -23,22 +23,44 @@ function hasFields(value, fields, optional = []) {
     && Object.keys(value).every((field) => fields.includes(field) || optional.includes(field));
 }
 
-function isPosition(value) {
-  return hasFields(value, ['row', 'column'])
-    && Number.isSafeInteger(value.row) && value.row >= 0
+function hasCoordinates(value) {
+  return Number.isSafeInteger(value.row) && value.row >= 0
     && Number.isSafeInteger(value.column) && value.column >= 0;
 }
 
-function isMap(value) {
+function isPosition(value) {
+  return hasFields(value, ['row', 'column']) && hasCoordinates(value);
+}
+
+function isScreenPosition(value) {
+  return hasFields(value, ['screenId', 'row', 'column']) && isGroup(value.screenId) && hasCoordinates(value);
+}
+
+function isMap(value, validateTile = isTile) {
   return Array.isArray(value) && value.every((row) =>
-    Array.isArray(row) && row.every(isTile));
+    Array.isArray(row) && row.every(validateTile));
+}
+
+function isSingleScreenMap(value) {
+  return isMap(value, (tile) => isTile(tile) && tile?.kind !== 'exit');
+}
+
+function isScreens(value) {
+  return Array.isArray(value) && value.every((screen) =>
+    hasFields(screen, ['id', 'map']) && isGroup(screen.id) && isMap(screen.map));
+}
+
+function hasStageLayout(value, multiScreen, allowMissingStart) {
+  const validLayout = multiScreen ? isScreens(value.screens) : isSingleScreenMap(value.map);
+  const isPlayerStart = multiScreen ? isScreenPosition : isPosition;
+  return validLayout && ((allowMissingStart && value.playerStart === null) || isPlayerStart(value.playerStart));
 }
 
 function isStageNumber(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
-const draftFields = ['id', 'worldId', 'number', 'map', 'playerStart'];
+const stageFields = ['id', 'worldId', 'number', 'playerStart'];
 const optionalStageFields = ['doorGroups', 'medalThresholds'];
 
 function validInitialDoors(value) {
@@ -58,26 +80,39 @@ function validateMedalThresholds(value) {
 }
 
 export function validateDraft(value, id) {
-  if (!hasFields(value, draftFields, optionalStageFields) || value.id !== id
+  const multiScreen = isRecord(value) && Object.hasOwn(value, 'screens');
+  const layoutField = multiScreen ? 'screens' : 'map';
+  if (!hasFields(value, [...stageFields, layoutField], optionalStageFields) || value.id !== id
     || (value.worldId !== null && !isUuid(value.worldId))
     || (value.number !== null && !isStageNumber(value.number))
-    || !validInitialDoors(value)
-    || !isMap(value.map)
-    || (value.playerStart !== null && !isPosition(value.playerStart))) {
+    || !validInitialDoors(value) || !hasStageLayout(value, multiScreen, true)) {
     throw new RequestError(400, 'Rascunho inválido ou identificador diferente do informado na URL.');
+  }
+
+  if (multiScreen && new Set(value.screens.map(({ id }) => id)).size !== value.screens.length) {
+    throw new RequestError(400, 'O rascunho contém identificadores de tela duplicados.');
   }
   validateMedalThresholds(value);
 }
 
 // Keep these field checks aligned with packages/stages/stage.schema.json.
 export function validateStage(value, id) {
-  if (!hasFields(value, ['schemaVersion', ...draftFields], optionalStageFields) || value.schemaVersion !== 2
+  const multiScreen = value?.schemaVersion === 3;
+  const layoutField = multiScreen ? 'screens' : 'map';
+  if (!hasFields(value, ['schemaVersion', ...stageFields, layoutField], optionalStageFields)
+    || (!multiScreen && value.schemaVersion !== 2)
     || value.id !== id || !isUuid(value.worldId) || !isStageNumber(value.number)
-    || !validInitialDoors(value)
-    || !isMap(value.map) || !isPosition(value.playerStart)) {
+    || !validInitialDoors(value) || !hasStageLayout(value, multiScreen, false)) {
     throw new RequestError(400, 'Fase inválida ou identificador diferente do informado na URL.');
   }
+
   validateMedalThresholds(value);
+
+  if (multiScreen) {
+    const error = validateScreens(value.screens, value.playerStart);
+    if (error) throw new RequestError(400, error);
+    return;
+  }
 
   const width = value.map[0]?.length;
   if (!width || value.map.some((row) => row.length !== width)) {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Position, StageDefinition, Tile } from '@state-maze/stages';
+import type {
+  MultiScreenStage, Position, ScreenDefinition, ScreenPosition, SingleScreenStage, Tile,
+} from '@state-maze/stages';
 import { createGameState, movePlayer, planMove } from './index';
 import type { Direction } from './index';
 
-function stage(map: Tile[][], playerStart: Position): StageDefinition {
+function stage(map: Tile[][], playerStart: Position): SingleScreenStage {
   return {
     schemaVersion: 2,
     id: '88d74bf2-d913-4fbd-8244-8a0234d6318c',
@@ -23,6 +25,7 @@ describe('sliding movement', () => {
     expect(first.map[0]).not.toBe(definition.map[0]);
     expect(first.map[0]).not.toBe(second.map[0]);
     expect(first.player).not.toBe(definition.playerStart);
+    expect(first).toEqual({ map: definition.map, player: definition.playerStart, completed: false, doorGroups: {} });
   });
 
   it('slides to the wall, toggles entered tiles, and preserves the origin', () => {
@@ -248,7 +251,7 @@ describe('special tiles', () => {
     expect(createGameState(definition).doorGroups.A).toBe(true);
   });
 
-  function circuit(bottom: Tile): StageDefinition {
+  function circuit(bottom: Tile): SingleScreenStage {
     return stage([
       [slash, toggle, 0, backslash],
       [neutral, 2, 2, neutral],
@@ -274,5 +277,120 @@ describe('special tiles', () => {
   it('discards a portal that sends the player back into its entrance indefinitely', () => {
     const initial = createGameState(stage([[portal('A'), 0, portal('A')]], { row: 0, column: 1 }));
     expect(planMove(initial, 'right')).toEqual({ state: initial, path: [] });
+  });
+});
+
+describe('multi-screen movement', () => {
+  const neutral = { kind: 'neutral' } as const;
+  const exit = (direction: Direction, screenId: string, row: number, column: number) => ({
+    kind: 'exit', direction, target: { screenId, row, column },
+  } as const);
+
+  function multiStage(
+    screens: readonly ScreenDefinition[],
+    playerStart: ScreenPosition = { screenId: 'A', row: 0, column: 0 },
+  ): MultiScreenStage {
+    return {
+      schemaVersion: 3,
+      id: '88d74bf2-d913-4fbd-8244-8a0234d6318c',
+      worldId: '2af1c8bc-7332-4a4b-b74f-24f53be7fd3f',
+      number: 1,
+      screens,
+      playerStart,
+    };
+  }
+
+  it('keeps floors and doors across round trips, and requires all screens for victory', () => {
+    const leave = exit('right', 'B', 0, 0);
+    const returnToOrigin = exit('left', 'A', 1, 3);
+    const toggle = { kind: 'switch', group: 'gate' } as const;
+    const door = { kind: 'door', group: 'gate' } as const;
+    const definition = multiStage([
+      { id: 'B', map: [[0, door, 2], [returnToOrigin, neutral, 2]] },
+      { id: 'A', map: [[neutral, 0, toggle, leave], [2, 2, 0, neutral]] },
+    ]);
+    const initial = createGameState(definition);
+    expect(initial.map).toBe(initial.screens?.[1].map);
+    expect(initial.screens?.[0].map[0]).not.toBe(definition.screens[0].map[0]);
+
+    const plan = planMove(initial, 'right');
+    expect(plan.transition).toEqual({ direction: 'right' });
+    expect(plan.finalDirection).toBe('right');
+    expect(plan.path).toEqual([{ row: 0, column: 1 }, { row: 0, column: 2 }, { row: 0, column: 3 }]);
+    expect(plan.steps?.map(step => step.floor)).toEqual([1, undefined, undefined]);
+    const arrived = plan.state;
+    expect(arrived.screenId).toBe('B');
+    expect(arrived.player).toEqual({ row: 0, column: 0 });
+    expect(arrived.map).toBe(arrived.screens?.[0].map);
+    expect(arrived.map[0]).toEqual([1, door, 2]);
+    expect(arrived.screens?.[1].map[0]).toEqual([neutral, 1, toggle, leave]);
+    expect(arrived.doorGroups.gate).toBe(true);
+    expect(arrived.completed).toBe(false);
+
+    const throughDoor = movePlayer(arrived, 'right');
+    expect(throughDoor.player).toEqual({ row: 0, column: 1 });
+    const returned = movePlayer(movePlayer(throughDoor, 'down'), 'left');
+    expect(returned.screenId).toBe('A');
+    expect(returned.player).toEqual({ row: 1, column: 3 });
+    expect(returned.map).toBe(arrived.screens?.[1].map);
+    expect(returned.map[1][3]).toBe(neutral);
+    expect(returned.screens?.[0].map[0][0]).toBe(1);
+    expect(movePlayer(returned, 'left').completed).toBe(true);
+    expect(initial.screens).toEqual(definition.screens);
+    expect(initial.doorGroups).toEqual({});
+  });
+
+  it('uses the current direction after a turn and toggles a lit arrival floor off', () => {
+    const initial = createGameState(multiStage([
+      { id: 'A', map: [[2, exit('up', 'B', 1, 1)], [neutral, { kind: 'deflector', orientation: '/' }]] },
+      { id: 'B', map: [[2, 1], [2, 1]] },
+    ], { screenId: 'A', row: 1, column: 0 }));
+    const plan = planMove(initial, 'right');
+    expect(plan.transition).toEqual({ direction: 'up' });
+    expect(plan.path).toEqual([{ row: 1, column: 1 }, { row: 0, column: 1 }]);
+    expect(plan.state.player).toEqual({ row: 1, column: 1 });
+    expect(plan.state.map).toEqual([[2, 1], [2, 0]]);
+    expect(plan.state.completed).toBe(false);
+  });
+
+  it('blocks entry across an exit arrow', () => {
+    const initial = createGameState(multiStage([
+      { id: 'A', map: [[2, exit('right', 'B', 0, 0)], [2, neutral]] },
+      { id: 'B', map: [[0]] },
+    ], { screenId: 'A', row: 1, column: 1 }));
+    expect(planMove(initial, 'up')).toEqual({ state: initial, path: [] });
+  });
+
+  it.each([
+    exit('right', 'missing', 0, 0),
+    exit('right', 'B', 2, 0),
+    exit('right', 'B', 0, 0),
+    exit('right', 'B', 0, 1),
+    exit('right', 'B', 1, 0),
+    exit('right', 'A', 0, 0),
+  ])('treats an exit with invalid target $target as a barrier', invalidExit => {
+    const initial = createGameState(multiStage([
+      { id: 'A', map: [[neutral, 0, invalidExit]] },
+      { id: 'B', map: [[2, 0], [{ kind: 'brake' }, 0]] },
+    ]));
+    const plan = planMove(initial, 'right');
+    expect(plan.path).toEqual([{ row: 0, column: 1 }]);
+    expect(plan.transition).toBeUndefined();
+    expect(plan.state.screenId).toBe('A');
+    expect(plan.state.map[0][1]).toBe(1);
+    expect(planMove(plan.state, 'right').state).toBe(plan.state);
+  });
+
+  it('pairs portals only within the active screen', () => {
+    const portal = { kind: 'portal', group: 'P' } as const;
+    const initial = createGameState(multiStage([
+      { id: 'A', map: [[neutral, portal, 2, 2], [2, 2, portal, { kind: 'brake' }]] },
+      { id: 'B', map: [[portal, 0, portal]] },
+    ]));
+    const plan = planMove(initial, 'right');
+    expect(plan.path).toEqual([{ row: 0, column: 1 }, { row: 1, column: 2 }, { row: 1, column: 3 }]);
+    expect(plan.steps?.[1].teleport).toBe(true);
+    expect(plan.state.screenId).toBe('A');
+    expect(plan.state.completed).toBe(false);
   });
 });

@@ -63,7 +63,7 @@ function StageContent({ stageId }: { stageId: string }) {
     return () => { active = false; };
   }, [stageId]);
 
-  const { game, visualPosition, isAnimating, moveCount, reaction, move, restart: restartGame } = useAnimatedGame(
+  const { game, visualPosition, isAnimating, transition, moveCount, reaction, move, restart: restartGame } = useAnimatedGame(
     state.status === 'ready' ? state.stage : null,
     !paused,
   );
@@ -155,6 +155,7 @@ function StageContent({ stageId }: { stageId: string }) {
             game={game}
             visualPosition={visualPosition}
             isAnimating={isAnimating}
+            transition={transition}
             reaction={reaction}
             onMove={move}
             lighting={lighting}

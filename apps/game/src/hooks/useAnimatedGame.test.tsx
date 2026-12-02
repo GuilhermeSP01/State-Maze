@@ -3,12 +3,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import type { StageDefinition } from '@state-maze/stages';
+import type { MultiScreenStage, SingleScreenStage, StageDefinition } from '@state-maze/stages';
 import tutorialStage from '../../../../packages/stages/maps/e48f718a-6381-455c-9434-cdf69d72ba46.json';
 import firstStage from '../../../../packages/stages/maps/88d74bf2-d913-4fbd-8244-8a0234d6318c.json';
 import { useAnimatedGame } from './useAnimatedGame';
 
-const stage = tutorialStage as StageDefinition;
+const stage = tutorialStage as SingleScreenStage;
+const multiScreenStage: MultiScreenStage = {
+  id: stage.id,
+  worldId: stage.worldId,
+  number: stage.number,
+  schemaVersion: 3,
+  playerStart: { screenId: 'origin', row: 1, column: 0 },
+  screens: [
+    {
+      id: 'origin',
+      map: [
+        [2, 2, 2, 2],
+        [1, 0, { kind: 'exit', direction: 'right', target: { screenId: 'destination', row: 0, column: 0 } }, 2],
+      ],
+    },
+    {
+      id: 'destination',
+      map: [[1], [0], [2]],
+    },
+  ],
+};
 let session: ReturnType<typeof useAnimatedGame>;
 let root: Root;
 let container: HTMLDivElement;
@@ -21,7 +41,7 @@ function Harness({ enabled, definition }: { enabled: boolean; definition: StageD
   return null;
 }
 
-async function render(enabled = true, definition = stage) {
+async function render(enabled = true, definition: StageDefinition = stage) {
   await act(() => root.render(<Harness enabled={enabled} definition={definition} />));
 }
 
@@ -180,6 +200,75 @@ describe('animated movement', () => {
     vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
     await act(() => session.move('right'));
     expect(session.game?.player).toEqual({ row: 1, column: 5 });
+    expect(session.isAnimating).toBe(false);
+    expect(frames.size).toBe(0);
+  });
+});
+
+describe('screen transitions', () => {
+  beforeEach(async () => {
+    await render(true, multiScreenStage);
+  });
+
+  it('slides to the exit, transitions between separate boards and then runs the buffered move', async () => {
+    await act(() => session.move('right'));
+    await advance(65);
+    expect(session.game?.screenId).toBe('origin');
+    expect(session.game?.map[1][1]).toBe(1);
+    expect(session.visualPosition).toEqual({ row: 1, column: 1 });
+    expect(session.transition).toBeUndefined();
+
+    await advance(65);
+    expect(session.game?.screenId).toBe('origin');
+    expect(session.visualPosition).toEqual({ row: 1, column: 2 });
+    expect(session.transition).toMatchObject({
+      direction: 'right',
+      progress: 0,
+      game: { screenId: 'destination', map: [[0], [0], [2]] },
+      visualPosition: { row: 0, column: 0 },
+    });
+    await act(() => session.move('down'));
+    await advance(120);
+    expect(session.transition?.progress).toBe(0.5);
+    expect(session.isAnimating).toBe(true);
+    expect(session.moveCount).toBe(0);
+
+    await advance(120);
+    expect(session.game?.screenId).toBe('destination');
+    expect(session.visualPosition).toEqual({ row: 0, column: 0 });
+    expect(session.transition).toBeUndefined();
+    expect(session.moveCount).toBe(1);
+    expect(session.isAnimating).toBe(true);
+
+    await advance(65);
+    expect(session.visualPosition).toEqual({ row: 1, column: 0 });
+    expect(session.moveCount).toBe(2);
+    expect(session.isAnimating).toBe(false);
+  });
+
+  it('clears the screen transition and buffered input on restart', async () => {
+    await act(() => { session.move('right'); session.move('down'); });
+    await advance(130);
+    await advance(120);
+    expect(session.transition).toBeDefined();
+
+    await act(() => session.restart());
+    expect(frames.size).toBe(0);
+    expect(session.transition).toBeUndefined();
+    expect(session.game?.screenId).toBe('origin');
+    expect(session.game?.map).toEqual(multiScreenStage.screens[0].map);
+    expect(session.visualPosition).toEqual({ row: 1, column: 0 });
+    expect(session.moveCount).toBe(0);
+    expect(session.isAnimating).toBe(false);
+  });
+
+  it('lands on the destination in one move with reduced motion', async () => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
+    await act(() => session.move('right'));
+    expect(session.game?.screenId).toBe('destination');
+    expect(session.visualPosition).toEqual({ row: 0, column: 0 });
+    expect(session.transition).toBeUndefined();
+    expect(session.moveCount).toBe(1);
     expect(session.isAnimating).toBe(false);
     expect(frames.size).toBe(0);
   });

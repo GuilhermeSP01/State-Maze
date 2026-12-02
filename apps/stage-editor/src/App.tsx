@@ -23,7 +23,8 @@ export function App() {
   const [catalog, setCatalog] = useState(emptyCatalog);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [catalogError, setCatalogError] = useState('');
-  const [draft, setDraft] = useState(newDraft);
+  const [draft, setDraft] = useState<Draft>(newDraft);
+  const [screenId, setScreenId] = useState<string>();
   const [selection, setSelection] = useState('');
   const [dirty, setDirty] = useState(false);
   const [boardKey, setBoardKey] = useState(0);
@@ -65,8 +66,8 @@ export function App() {
   );
   const testWorldId = world?.id ?? catalog.worlds[0]?.id ?? temporaryWorldId;
   const stageForTest = useMemo(() => {
-    if (!testing || mapError || !draft.playerStart) return null;
-    return makeStage(draft, draft.playerStart, testWorldId, validNumber(draft.number) ? draft.number : 1);
+    if (!testing || mapError) return null;
+    return makeStage(draft, testWorldId, validNumber(draft.number) ? draft.number : 1);
   }, [draft, testWorldId, testing, mapError]);
 
   function changeDraft(updated: Draft) {
@@ -82,6 +83,7 @@ export function App() {
   function replaceDraft(next: Draft, value: string, changed: boolean) {
     activeDraftId.current = next.id;
     setDraft(next);
+    setScreenId('screens' in next ? next.playerStart?.screenId : undefined);
     setSelection(value);
     setTesting(false);
     setBoardKey(key => key + 1);
@@ -124,10 +126,10 @@ export function App() {
         setSelection('draft:' + saved.id);
         setMessage({ text: 'Rascunho salvo.' });
       } else {
-        if (publicationError || !world || !draft.playerStart || !validNumber(draft.number)) {
-          throw new Error(publicationError ?? 'Preencha os dados da fase para publicar.');
-        }
-        const saved = await publishStage(makeStage(draft, draft.playerStart, world.id, draft.number));
+        const stage = !publicationError && world && validNumber(draft.number)
+          ? makeStage(draft, world.id, draft.number) : null;
+        if (!stage) throw new Error(publicationError ?? 'Preencha os dados da fase para publicar.');
+        const saved = await publishStage(stage);
         setCatalog(current => ({ ...current, stages: upsert(current.stages, saved) }));
         setDraft(toDraft(saved));
         setSelection('stage:' + saved.id);
@@ -242,7 +244,7 @@ export function App() {
               <div className="generator-tools">
                 <GenerateStageButton key={boardKey} disabled={saving !== null} onGenerated={useGeneratedStage} />
               </div>
-              <BoardEditor key={boardKey} draft={draft} onChange={changeDraft} />
+              <BoardEditor key={boardKey} draft={draft} onChange={changeDraft} screenId={screenId} onSelectScreen={setScreenId} />
               {mapError && <p className="hint" id="testing-requirement">Para testar: {mapError}</p>}
             </fieldset>
           )}

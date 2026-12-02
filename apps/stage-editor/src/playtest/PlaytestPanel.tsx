@@ -25,7 +25,7 @@ function startAttempt(stage: StageDefinition): Attempt {
 
 function slide(attempt: Attempt, direction: Direction): Attempt {
   const next = planMove(attempt.game, direction);
-  if (next.path.length === 0) return attempt;
+  if (next.path.length === 0 && !next.transition) return attempt;
   return { game: next.state, slides: attempt.slides + 1 };
 }
 
@@ -65,7 +65,8 @@ function searchStatus(search: Search): string {
 
 export function PlaytestPanel({ stage }: { stage: StageDefinition }) {
   const stageKey = JSON.stringify([
-    stage.id, stage.worldId, stage.number, stage.playerStart.row, stage.playerStart.column, stage.map, stage.doorGroups,
+    stage.id, stage.worldId, stage.number, stage.schemaVersion, stage.playerStart,
+    stage.schemaVersion === 3 ? stage.screens : stage.map, stage.doorGroups,
   ]);
   return <StagePlaytest key={stageKey} stage={stage} />;
 }
@@ -182,7 +183,10 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
         </table>
       </div>
 
-      <p role="status">Deslizamentos: {slides}{game.completed && ' · Fase concluída!'}</p>
+      <p role="status">
+        {game.screenId && `Tela ativa: ${game.screenId} · `}Deslizamentos: {slides}
+        {game.completed && ' · Fase concluída!'}
+      </p>
       {mode === 'manual' ? (
         <>
           <p>Use as setas do teclado com o foco no painel ou os botões de direção.</p>

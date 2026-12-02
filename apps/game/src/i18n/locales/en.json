@@ -62,6 +62,13 @@
       "se": "lower right"
     },
     "oneWay": "One-way floor {{mark}}",
+    "exit": "Exit to another screen, {{direction}}",
+    "directions": {
+      "up": "up",
+      "down": "down",
+      "left": "left",
+      "right": "right"
+    },
     "switch": "Switch {{group}}",
     "doorOpen": "Door {{group}}, open",
     "doorClosed": "Door {{group}}, closed",
