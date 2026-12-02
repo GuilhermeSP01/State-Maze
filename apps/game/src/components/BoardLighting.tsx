@@ -88,35 +88,100 @@ function createRenderer(canvas: HTMLCanvasElement) {
   };
 }
 
+const rendererLimit = 2;
+const parkedRenderers: LightingCanvas[] = [];
+let canvasCount = 0;
+
+type LightingCanvas = {
+  canvas: HTMLCanvasElement;
+  renderer: ReturnType<typeof createRenderer>;
+  onRestore?: () => void;
+  dispose: () => void;
+};
+
+function createLightingCanvas(): LightingCanvas {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'board-lighting';
+  canvas.setAttribute('aria-hidden', 'true');
+  const entry: LightingCanvas = { canvas, renderer: createRenderer(canvas), dispose };
+
+  function lost(event: Event) {
+    event.preventDefault();
+    canvas.hidden = true;
+    entry.renderer = null;
+  }
+
+  function restored() {
+    entry.renderer = createRenderer(canvas);
+    entry.onRestore?.();
+  }
+
+  function dispose() {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restored);
+    entry.renderer?.dispose();
+    canvasCount--;
+  }
+
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
+  canvasCount++;
+  return entry;
+}
+
+export function warmBoardLighting(): () => void {
+  let cancel: (() => void) | undefined;
+
+  function warmNext() {
+    if (canvasCount >= rendererLimit) return;
+    const entry = createLightingCanvas();
+    entry.renderer?.draw([[1]], {}, { penumbra: true, bloom: true });
+    parkedRenderers.push(entry);
+    scheduleNext();
+  }
+
+  function scheduleNext() {
+    if (canvasCount >= rendererLimit) return;
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warmNext, { timeout: 700 });
+      cancel = () => window.cancelIdleCallback(id);
+    } else {
+      const id = window.setTimeout(warmNext, 100);
+      cancel = () => window.clearTimeout(id);
+    }
+  }
+
+  scheduleNext();
+  return () => cancel?.();
+}
+
 export default function BoardLighting({ map, doorGroups, options, active = true }: {
   map: GameState['map'];
   doorGroups: GameState['doorGroups'];
   options: LightingOptions;
   active?: boolean;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const renderer = useRef<ReturnType<typeof createRenderer>>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const entry = useRef<LightingCanvas>(null);
   const [generation, setGeneration] = useState(0);
   useLayoutEffect(() => {
-    const element = canvas.current!;
-    renderer.current = createRenderer(element);
-    const lost = (event: Event) => {
-      event.preventDefault();
-      element.hidden = true;
-      renderer.current = null;
-    };
-    const restored = () => setGeneration(value => value + 1);
-    element.addEventListener('webglcontextlost', lost);
-    element.addEventListener('webglcontextrestored', restored);
+    const lighting = parkedRenderers.pop() ?? createLightingCanvas();
+    delete lighting.canvas.dataset.rendered;
+    lighting.onRestore = () => setGeneration(value => value + 1);
+    host.current!.appendChild(lighting.canvas);
+    entry.current = lighting;
+
     return () => {
-      element.removeEventListener('webglcontextlost', lost);
-      element.removeEventListener('webglcontextrestored', restored);
-      renderer.current?.dispose();
+      lighting.onRestore = undefined;
+      lighting.canvas.remove();
+      entry.current = null;
+      if (parkedRenderers.length < rendererLimit) parkedRenderers.push(lighting);
+      else lighting.dispose();
     };
-  }, [generation]);
+  }, []);
   useLayoutEffect(() => {
-    if (active) renderer.current?.draw(map, doorGroups, options);
+    if (active) entry.current?.renderer?.draw(map, doorGroups, options);
   }, [map, doorGroups, options, active, generation]);
 
-  return <canvas className="board-lighting" aria-hidden="true" ref={canvas} />;
+  return <div ref={host} className="board-lighting-host" aria-hidden="true" />;
 }

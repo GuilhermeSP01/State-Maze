@@ -58,6 +58,10 @@
   border-radius: 50%;
 }
 
+.board-lighting-host {
+  display: contents;
+}
+
 .board-lighting {
   position: absolute;
   inset: 0;

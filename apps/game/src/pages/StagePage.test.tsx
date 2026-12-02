@@ -66,6 +66,7 @@ describe('stage navigation', () => {
 
     await click('.mode-campaign');
     await click('.catalog-stage');
+    const lightingCanvas = element('.stage-board .board-lighting');
     expect(container.textContent).not.toContain('Deixe todas as casas amarelas.');
     expect(container.textContent).not.toContain('Use as setas ou deslize no tabuleiro.');
     expect(container.textContent).not.toContain('Cada casa em que a peça entra alterna entre 0 e 1.');
@@ -79,6 +80,7 @@ describe('stage navigation', () => {
 
     await click('.next-stage');
     expect(element('h1').textContent).toBe('Fase 2');
+    expect(element('.stage-board .board-lighting')).toBe(lightingCanvas);
     expect(document.activeElement).toBe(element('.stage-board'));
     await play('ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft');
 
@@ -177,7 +179,7 @@ it('renders independently sized boards during a vertical transition and keeps bo
   await click('.catalog-stage');
   const board = element('.stage-board');
   const arrow = element('.stage-tile[data-tile="exit"]');
-  const incomingLighting = element('.stage-board-viewport > [hidden] > .board-lighting');
+  const incomingLighting = element('.stage-board-viewport > [hidden] .board-lighting');
   expect(arrow.getAttribute('aria-label')).toBe('Saída para outra tela, para baixo');
   expect(arrow.querySelector('.special-tile')?.getAttribute('data-direction')).toBe('down');
 
@@ -231,7 +233,7 @@ it('renders independently sized boards during a vertical transition and keeps bo
 
   await advance(305);
   expect(container.querySelectorAll('.stage-board')).toHaveLength(1);
-  expect(element('.stage-board-viewport > [hidden] > .board-lighting')).toBe(incomingLighting);
+  expect(element('.stage-board-viewport > [hidden] .board-lighting')).toBe(incomingLighting);
   expect(board.getAttribute('aria-busy')).toBe('true');
   expect(board.querySelector<HTMLElement>('.stage-player')?.style.left).toBe('75%');
   expect(document.activeElement).toBe(board);
