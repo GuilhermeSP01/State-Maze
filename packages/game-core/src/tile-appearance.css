@@ -1,0 +1,152 @@
+.special-tile {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--tile-floor-off, #a9afb3);
+  container-type: inline-size;
+  pointer-events: none;
+  --tile-group-color: #c4e1e8;
+}
+
+.special-tile::before,
+.special-tile::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.special-tile[data-kind='neutral'],
+.special-tile[data-floor='neutral'] {
+  background: var(--tile-floor-neutral, #849194);
+}
+
+.special-tile[data-floor='1'] {
+  background: var(--tile-floor-on, #e8be52);
+}
+
+.special-tile[data-kind='corner']::before {
+  inset: 0;
+  transform: rotate(var(--tile-angle, 0deg));
+  background: var(--tile-wall, #393b3c);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.special-tile[data-corner='se'] { --tile-angle: 90deg; }
+.special-tile[data-corner='sw'] { --tile-angle: 180deg; }
+.special-tile[data-corner='nw'] { --tile-angle: 270deg; }
+
+.special-tile[data-kind='brake']::before {
+  inset: 0;
+  --brake-dot: radial-gradient(circle closest-side, #bdc9cd 75%, transparent 100%);
+  background:
+    var(--brake-dot) 18% 18%,
+    var(--brake-dot) 82% 18%,
+    var(--brake-dot) 18% 82%,
+    var(--brake-dot) 82% 82%;
+  background-size: max(2px, 8cqi) max(2px, 8cqi);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 1px #35414a);
+}
+
+.special-tile[data-kind='oneWay']::before,
+.special-tile[data-kind='oneWay']::after {
+  inset: 0;
+  background: #34474e;
+  transform: rotate(var(--tile-angle, 0deg));
+}
+
+.special-tile[data-kind='oneWay']::before {
+  clip-path: polygon(20% 24%, 32% 24%, 56% 50%, 32% 76%, 20% 76%, 44% 50%);
+}
+
+.special-tile[data-kind='oneWay']::after {
+  clip-path: polygon(44% 24%, 56% 24%, 80% 50%, 56% 76%, 44% 76%, 68% 50%);
+}
+
+.special-tile[data-kind='exit']::before {
+  inset: 23%;
+  background: #34474e;
+  transform: rotate(var(--tile-angle, 0deg));
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%, 28% 50%);
+}
+
+.special-tile[data-direction='down'] { --tile-angle: 90deg; }
+.special-tile[data-direction='left'] { --tile-angle: 180deg; }
+.special-tile[data-direction='up'] { --tile-angle: 270deg; }
+
+.special-tile[data-kind='portal']::before {
+  inset: 10%;
+  border: max(1px, 10cqi) solid #39464f;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 max(1px, 4cqi) var(--tile-group-color);
+  background: #62727a;
+}
+
+.special-tile[data-kind='switch']::before {
+  inset: 12%;
+  border: max(1px, 10cqi) solid #343c40;
+  border-radius: 10%;
+  box-shadow: inset 0 0 0 max(1px, 3cqi) var(--tile-group-color);
+  background: #818c8f;
+}
+
+.special-tile[data-kind='switch'][data-open='true']::before {
+  background: color-mix(in srgb, #818c8f 45%, var(--tile-group-color));
+}
+
+@property --iris-opening {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+.special-tile[data-kind='door']::before {
+  inset: 15%;
+  clip-path: polygon(28% 0, 72% 0, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0 72%, 0 28%);
+  background: #4d565a;
+  background: repeating-conic-gradient(from 22.5deg, #4d565a 0deg, #687276 44deg, #31383b 45deg);
+  mask-image: radial-gradient(circle, transparent var(--iris-opening, 0%), #000 calc(var(--iris-opening, 0%) + 1%));
+}
+
+.special-tile[data-kind='door'][data-open='true']::before {
+  --iris-opening: 100%;
+}
+
+.special-tile[data-kind='door']::after {
+  inset: 9%;
+  background: var(--tile-group-color);
+  clip-path: polygon(evenodd,
+    28% 0, 72% 0, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0 72%, 0 28%, 28% 0,
+    31% 8%, 69% 8%, 92% 31%, 92% 69%, 69% 92%, 31% 92%, 8% 69%, 8% 31%, 31% 8%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .special-tile[data-kind='door']::before {
+    transition: --iris-opening 65ms ease-out;
+  }
+}
+
+.special-tile-group {
+  position: absolute;
+  inset: 5% 5% auto auto;
+  max-inline-size: 83%;
+  overflow: hidden;
+  padding: 0 .2em;
+  border-radius: .2em;
+  background: var(--tile-group-color);
+  color: #172329;
+  font: 700 max(6px, 25cqi)/1.2 system-ui, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.special-tile-legacy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #39464f;
+  font: 800 max(9px, 70cqi)/1 system-ui, sans-serif;
+}

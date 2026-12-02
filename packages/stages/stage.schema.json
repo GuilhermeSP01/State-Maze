@@ -1,14 +1,37 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "State Maze stage definition",
-  "description": "Initial stage state. Tile codes: 0 = floor off, 1 = floor on, 2 = wall.",
+  "description": "Initial stage state.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "id", "worldId", "number", "map", "playerStart"],
+  "required": [
+    "schemaVersion",
+    "id",
+    "worldId",
+    "number",
+    "playerStart"
+  ],
+  "if": {
+    "properties": { "schemaVersion": { "const": 2 } }
+  },
+  "then": {
+    "required": ["map"],
+    "properties": {
+      "screens": false,
+      "playerStart": { "$ref": "#/$defs/position" }
+    }
+  },
+  "else": {
+    "required": ["screens"],
+    "properties": {
+      "map": false,
+      "playerStart": { "$ref": "#/$defs/screenPosition" }
+    }
+  },
   "properties": {
     "schemaVersion": {
       "type": "integer",
-      "const": 2
+      "enum": [2, 3]
     },
     "id": {
       "type": "string",
@@ -24,34 +47,219 @@
       "type": "integer",
       "minimum": 1
     },
+    "medalThresholds": {
+      "description": "Optional inclusive limits in valid moves. Gold must be at most silver when both are present. Bronze is awarded for any completion that does not earn gold or silver.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gold": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "silver": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      }
+    },
     "map": {
-      "description": "Rows of tile codes, indexed as map[row][column].",
+      "description": "Rows of tiles, indexed as map[row][column].",
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "array",
         "minItems": 1,
         "items": {
-          "type": "integer",
-          "enum": [0, 1, 2]
+          "$ref": "#/$defs/tile"
         }
       }
     },
-    "playerStart": {
-      "description": "Player starting position, using zero-based coordinates.",
+    "screens": {
+      "description": "Screens with unique IDs. Each screen has a rectangular map and portal groups are paired within each screen.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/screen" }
+    },
+    "playerStart": { "description": "Player starting position, using zero-based coordinates." },
+    "doorGroups": {
+      "description": "Initial door state by group. Unlisted groups start closed.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/group"
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    }
+  },
+  "$defs": {
+    "group": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,24}$"
+    },
+    "coordinate": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "position": {
       "type": "object",
       "additionalProperties": false,
       "required": ["row", "column"],
       "properties": {
-        "row": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "column": {
-          "type": "integer",
-          "minimum": 0
+        "row": { "$ref": "#/$defs/coordinate" },
+        "column": { "$ref": "#/$defs/coordinate" }
+      }
+    },
+    "screenPosition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["screenId", "row", "column"],
+      "properties": {
+        "screenId": { "$ref": "#/$defs/group" },
+        "row": { "$ref": "#/$defs/coordinate" },
+        "column": { "$ref": "#/$defs/coordinate" }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "map"],
+      "properties": {
+        "id": { "$ref": "#/$defs/group" },
+        "map": {
+          "description": "Rows of tiles, indexed as map[row][column].",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "oneOf": [
+                { "$ref": "#/$defs/tile" },
+                { "$ref": "#/$defs/exit" }
+              ]
+            }
+          }
         }
       }
+    },
+    "direction": { "enum": ["up", "down", "left", "right"] },
+    "exit": {
+      "description": "An exit on the edge indicated by its direction. The target is a plain or neutral floor on the opposite edge of another screen.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "direction", "target"],
+      "properties": {
+        "kind": { "const": "exit" },
+        "direction": { "$ref": "#/$defs/direction" },
+        "target": { "$ref": "#/$defs/screenPosition" }
+      }
+    },
+    "specialFloor": { "enum": ["neutral", 0, 1] },
+    "tile": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "description": "0 = floor off, 1 = floor on, 2 = wall."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "neutral"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "group"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "portal",
+                "door"
+              ]
+            },
+            "group": {
+              "$ref": "#/$defs/group"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "orientation"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "deflector"
+              ]
+            },
+            "orientation": {
+              "enum": [
+                "/",
+                "\\"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "direction"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "oneWay"
+              ]
+            },
+            "direction": {
+              "$ref": "#/$defs/direction"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "brake" },
+            "floor": { "$ref": "#/$defs/specialFloor" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "group"],
+          "properties": {
+            "kind": { "const": "switch" },
+            "group": { "$ref": "#/$defs/group" },
+            "floor": { "$ref": "#/$defs/specialFloor" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "corner", "floor"],
+          "properties": {
+            "kind": { "const": "corner" },
+            "corner": { "enum": ["nw", "ne", "sw", "se"] },
+            "floor": { "$ref": "#/$defs/specialFloor" }
+          }
+        }
+      ]
     }
   }
 }

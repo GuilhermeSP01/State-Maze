@@ -1,8 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { GameState } from '@state-maze/game-core';
+import type { WallCorner } from '@state-maze/stages';
+import { isDoorOpen, type GameState } from '@state-maze/game-core';
 import fragmentSource from './board-lighting.frag?raw';
 
 export type LightingOptions = { penumbra: boolean; bloom: boolean };
+
+// Codes 8–19 describe the wall corner first and the floor material second.
+const cornerBase: Record<WallCorner, number> = { nw: 8, ne: 11, sw: 14, se: 17 };
 
 const vertexSource = `#version 300 es
 void main() {
@@ -45,9 +49,10 @@ function createRenderer(canvas: HTMLCanvasElement) {
   const resolution = gl.getUniformLocation(program, 'resolution');
   const penumbra = gl.getUniformLocation(program, 'penumbra');
   const bloom = gl.getUniformLocation(program, 'bloom');
+  const hasCorners = gl.getUniformLocation(program, 'hasCorners');
 
   return {
-    draw(map: GameState['map'], options: LightingOptions) {
+    draw(map: GameState['map'], doorGroups: GameState['doorGroups'], options: LightingOptions) {
       const rows = map.length;
       const cols = map[0].length;
       if (Math.max(rows, cols) > maxSize) {
@@ -61,11 +66,20 @@ function createRenderer(canvas: HTMLCanvasElement) {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       gl.viewport(0, 0, width, height);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, Uint8Array.from(map.flat()));
+      const tileCodes = Uint8Array.from(map.flat(), tile => {
+        if (typeof tile === 'number') return tile;
+        if (tile.kind === 'corner') return cornerBase[tile.corner] + (tile.floor === 'neutral' ? 2 : tile.floor);
+        if (tile.kind === 'brake' || tile.kind === 'switch') return tile.floor === 0 || tile.floor === 1 ? tile.floor : 5;
+        if (tile.kind === 'neutral') return 5;
+        return tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group) ? 4 : 3;
+      });
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, tileCodes);
       gl.uniform2f(resolution, width, height);
       gl.uniform1i(penumbra, Number(options.penumbra));
       gl.uniform1i(bloom, Number(options.bloom));
+      gl.uniform1i(hasCorners, Number(tileCodes.some(code => code >= 8)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      canvas.dataset.rendered = 'true';
     },
     dispose() {
       gl.deleteTexture(texture);
@@ -74,30 +88,100 @@ function createRenderer(canvas: HTMLCanvasElement) {
   };
 }
 
-export default function BoardLighting({ map, options }: { map: GameState['map']; options: LightingOptions }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const renderer = useRef<ReturnType<typeof createRenderer>>(null);
+const rendererLimit = 2;
+const parkedRenderers: LightingCanvas[] = [];
+let canvasCount = 0;
+
+type LightingCanvas = {
+  canvas: HTMLCanvasElement;
+  renderer: ReturnType<typeof createRenderer>;
+  onRestore?: () => void;
+  dispose: () => void;
+};
+
+function createLightingCanvas(): LightingCanvas {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'board-lighting';
+  canvas.setAttribute('aria-hidden', 'true');
+  const entry: LightingCanvas = { canvas, renderer: createRenderer(canvas), dispose };
+
+  function lost(event: Event) {
+    event.preventDefault();
+    canvas.hidden = true;
+    entry.renderer = null;
+  }
+
+  function restored() {
+    entry.renderer = createRenderer(canvas);
+    entry.onRestore?.();
+  }
+
+  function dispose() {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restored);
+    entry.renderer?.dispose();
+    canvasCount--;
+  }
+
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restored);
+  canvasCount++;
+  return entry;
+}
+
+export function warmBoardLighting(): () => void {
+  let cancel: (() => void) | undefined;
+
+  function warmNext() {
+    if (canvasCount >= rendererLimit) return;
+    const entry = createLightingCanvas();
+    entry.renderer?.draw([[1]], {}, { penumbra: true, bloom: true });
+    parkedRenderers.push(entry);
+    scheduleNext();
+  }
+
+  function scheduleNext() {
+    if (canvasCount >= rendererLimit) return;
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warmNext, { timeout: 700 });
+      cancel = () => window.cancelIdleCallback(id);
+    } else {
+      const id = window.setTimeout(warmNext, 100);
+      cancel = () => window.clearTimeout(id);
+    }
+  }
+
+  scheduleNext();
+  return () => cancel?.();
+}
+
+export default function BoardLighting({ map, doorGroups, options, active = true }: {
+  map: GameState['map'];
+  doorGroups: GameState['doorGroups'];
+  options: LightingOptions;
+  active?: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const entry = useRef<LightingCanvas>(null);
   const [generation, setGeneration] = useState(0);
   useLayoutEffect(() => {
-    const element = canvas.current!;
-    renderer.current = createRenderer(element);
-    const lost = (event: Event) => {
-      event.preventDefault();
-      element.hidden = true;
-      renderer.current = null;
-    };
-    const restored = () => setGeneration(value => value + 1);
-    element.addEventListener('webglcontextlost', lost);
-    element.addEventListener('webglcontextrestored', restored);
-    return () => {
-      element.removeEventListener('webglcontextlost', lost);
-      element.removeEventListener('webglcontextrestored', restored);
-      renderer.current?.dispose();
-    };
-  }, [generation]);
-  useLayoutEffect(() => {
-    renderer.current?.draw(map, options);
-  }, [map, options, generation]);
+    const lighting = parkedRenderers.pop() ?? createLightingCanvas();
+    delete lighting.canvas.dataset.rendered;
+    lighting.onRestore = () => setGeneration(value => value + 1);
+    host.current!.appendChild(lighting.canvas);
+    entry.current = lighting;
 
-  return <canvas className="board-lighting" aria-hidden="true" ref={canvas} />;
+    return () => {
+      lighting.onRestore = undefined;
+      lighting.canvas.remove();
+      entry.current = null;
+      if (parkedRenderers.length < rendererLimit) parkedRenderers.push(lighting);
+      else lighting.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (active) entry.current?.renderer?.draw(map, doorGroups, options);
+  }, [map, doorGroups, options, active, generation]);
+
+  return <div ref={host} className="board-lighting-host" aria-hidden="true" />;
 }

@@ -8,6 +8,7 @@
     ".": {
       "types": "./src/types.ts"
     },
+    "./tiles": "./src/tiles.mjs",
     "./stage.schema.json": "./stage.schema.json",
     "./world.schema.json": "./world.schema.json",
     "./maps/*.json": "./maps/*.json",

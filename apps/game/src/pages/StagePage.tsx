@@ -7,6 +7,7 @@ import SettingsPanel from '../components/SettingsPanel';
 import { useLighting } from '../components/LightingPreferences';
 import StageBoard from '../components/StageBoard';
 import { getWorldStages, listStages, loadStage } from '../stages/loadStage';
+import { completionMedal, saveStageResult } from '../stages/stageResults';
 import { loadWorld } from '../worlds/loadWorld';
 import { getWorldTitle } from '../worlds/getWorldTitle';
 
@@ -62,12 +63,19 @@ function StageContent({ stageId }: { stageId: string }) {
     return () => { active = false; };
   }, [stageId]);
 
-  const { game, visualPosition, isAnimating, reaction, move, restart: restartGame } = useAnimatedGame(
+  const { game, visualPosition, isAnimating, transition, moveCount, reaction, move, restart: restartGame } = useAnimatedGame(
     state.status === 'ready' ? state.stage : null,
     !paused,
   );
   const boardReady = game !== null && visualPosition !== null;
   const completed = game?.completed ?? false;
+  const medal = completed && state.status === 'ready'
+    ? completionMedal(state.stage.medalThresholds, moveCount)
+    : null;
+
+  useEffect(() => {
+    if (medal) saveStageResult(stageId, { medal, moves: moveCount });
+  }, [medal, moveCount, stageId]);
 
   useEffect(() => {
     if (boardReady) boardRef.current?.focus({ preventScroll: true });
@@ -147,14 +155,20 @@ function StageContent({ stageId }: { stageId: string }) {
             game={game}
             visualPosition={visualPosition}
             isAnimating={isAnimating}
+            transition={transition}
             reaction={reaction}
             onMove={move}
             lighting={lighting}
             disabled={paused || completed}
           />
-          {completed && (
-            <section className="stage-completion" aria-labelledby="completion-title">
-              <h2 id="completion-title" ref={completionRef} tabIndex={-1}>{t('stage.completed')}</h2>
+          {medal && (
+            <section className="stage-completion" data-medal={medal} aria-labelledby="completion-title">
+              <h2 id="completion-title" ref={completionRef} tabIndex={-1} aria-describedby="completion-medal">
+                {t('stage.completed')}
+              </h2>
+              <p className="completion-medal" id="completion-medal">
+                {t('medals.result', { medal: t(`medals.${medal}`), moves: t('medals.moves', { count: moveCount }) })}
+              </p>
               <div className="completion-actions">
                 <button
                   type="button"

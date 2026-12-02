@@ -18,6 +18,7 @@ type BoardInputHandlers = Pick<HTMLAttributes<HTMLDivElement>,
 export function usePlayerControls(
   onMove: (direction: Direction) => void,
   enabled: boolean,
+  focusBoard: () => void,
 ): BoardInputHandlers {
   const swipeStart = useRef<SwipeStart | null>(null);
 
@@ -36,7 +37,7 @@ export function usePlayerControls(
     if (!enabled || !event.isPrimary || event.button !== 0) return;
     swipeStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     event.currentTarget.setPointerCapture(event.pointerId);
-    event.currentTarget.focus({ preventScroll: true });
+    focusBoard();
   }
 
   function handleSwipe(event: PointerEvent<HTMLDivElement>) {

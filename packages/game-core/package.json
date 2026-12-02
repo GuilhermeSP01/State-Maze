@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tileAppearance": "./src/tileAppearance.ts",
+    "./tile-appearance.css": "./src/tile-appearance.css"
   },
   "scripts": {
     "test": "vitest run",

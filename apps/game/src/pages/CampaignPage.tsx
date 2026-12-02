@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { readStageResult } from '../stages/stageResults';
 import { getWorldTitle } from '../worlds/getWorldTitle';
 import { loadWorldCatalog } from '../worlds/loadWorldCatalog';
 
@@ -34,6 +35,16 @@ function CampaignWorld({ world, stages }: WorldEntry) {
   function showSet(index: number) {
     const track = carousel.current;
     if (track) track.scrollTo({ left: track.clientWidth * index });
+  }
+
+  function stageLinkProps(id: string, label: string) {
+    const medal = readStageResult(id)?.medal;
+    return {
+      id: `catalog-stage-${id}`,
+      'data-medal': medal,
+      'aria-label': medal ? t('medals.catalogLabel', { stage: label, medal: t(`medals.${medal}`) }) : label,
+      to: `/stage/${id}`,
+    };
   }
 
   return (
@@ -70,7 +81,7 @@ function CampaignWorld({ world, stages }: WorldEntry) {
                   const label = t('stage.title', { number });
                   return stage ? (
                     <Link className="game-control catalog-stage" key={number}
-                      id={`catalog-stage-${stage.id}`} aria-label={label} to={`/stage/${stage.id}`}>
+                      {...stageLinkProps(stage.id, label)}>
                       {number}
                     </Link>
                   ) : (
@@ -81,8 +92,7 @@ function CampaignWorld({ world, stages }: WorldEntry) {
                 })}
               </nav>
               {boss ? (
-                <Link className="game-control menu-primary campaign-boss" id={`catalog-stage-${boss.id}`}
-                  to={`/stage/${boss.id}`} aria-label={t('campaign.boss')}>
+                <Link className="game-control menu-primary campaign-boss" {...stageLinkProps(boss.id, t('campaign.boss'))}>
                   <BossIcon />
                 </Link>
               ) : (

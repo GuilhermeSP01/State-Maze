@@ -75,7 +75,7 @@ export function generateStage(random: () => number = Math.random): GenerationRes
     while (witness.length < targetMoves) {
       const slides = directions
         .filter(direction => previous === undefined || direction !== reverse[previous])
-        .map(direction => ({ direction, ...planMove({ map: solvedMap, player, completed: false }, direction) }))
+        .map(direction => ({ direction, ...planMove({ map: solvedMap, player, completed: false, doorGroups: {} }, direction) }))
         .filter(slide => slide.path.length > 0);
       if (slides.length === 0) break;
 

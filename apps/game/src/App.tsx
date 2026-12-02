@@ -1,11 +1,15 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import MainMenuPage, { SettingsPage, UpcomingModePage } from './pages/MainMenuPage';
 import CampaignPage from './pages/CampaignPage';
 import StagePage from './pages/StagePage';
 
+import { warmBoardLighting } from './components/BoardLighting';
 import { LightingProvider } from './components/LightingPreferences';
 
 export default function App() {
+  useEffect(warmBoardLighting, []);
+
   return (
     <LightingProvider>
       <Routes>

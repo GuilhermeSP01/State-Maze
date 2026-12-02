@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { validateScreens } from '@state-maze/stages/tiles';
 import { createEditorServer } from './index.mjs';
 
 const world = {
@@ -24,6 +25,21 @@ const existingStage = {
 const newStage = { ...existingStage, id: '890573bc-397d-49a1-b5ec-972b8cd0116c', number: 2 };
 const rivalStage = { ...newStage, id: 'e48f718a-6381-455c-9434-cdf69d72ba46' };
 const draft = { id: existingStage.id, worldId: null, number: null, map: [], playerStart: null };
+const exit = { kind: 'exit', direction: 'right', target: { screenId: 'hall', row: 1, column: 0 } };
+const portal = { kind: 'portal', group: 'blue' };
+const multiStage = {
+  schemaVersion: 3,
+  id: newStage.id,
+  worldId: world.id,
+  number: newStage.number,
+  screens: [
+    { id: 'entry', map: [[0, exit], [portal, portal]] },
+    { id: 'hall', map: [[2, 1], [{ kind: 'neutral' }, 0], [portal, portal]] },
+  ],
+  playerStart: { screenId: 'entry', row: 0, column: 0 },
+  doorGroups: { A: true },
+  medalThresholds: { gold: 2, silver: 4 },
+};
 
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), 'stage-editor-'));
@@ -80,9 +96,10 @@ test('lists game data and persists drafts independently of publication after res
     status: 200,
     body: { worlds: [world, otherWorld], stages: [existingStage], drafts: [] },
   });
-  assert.deepEqual(await server.put(`drafts/${draft.id}`, draft), { status: 200, body: draft });
+  const draftWithMedals = { ...draft, medalThresholds: { silver: 8 } };
+  assert.deepEqual(await server.put(`drafts/${draft.id}`, draftWithMedals), { status: 200, body: draftWithMedals });
 
-  const changed = { ...existingStage, playerStart: { row: 1, column: 0 } };
+  const changed = { ...existingStage, playerStart: { row: 1, column: 0 }, medalThresholds: { gold: 4, silver: 4 } };
   assert.deepEqual(await server.put(`stages/${changed.id}`, changed), { status: 200, body: changed });
   assert.deepEqual(await server.put(`stages/${newStage.id}`, newStage), { status: 200, body: newStage });
   assert.deepEqual(JSON.parse(await readFile(join(maps, `${changed.id}.json`), 'utf8')), changed);
@@ -91,7 +108,7 @@ test('lists game data and persists drafts independently of publication after res
   const restarted = await start();
   assert.deepEqual(await restarted.catalog(), {
     status: 200,
-    body: { worlds: [world, otherWorld], stages: [changed, newStage], drafts: [draft] },
+    body: { worlds: [world, otherWorld], stages: [changed, newStage], drafts: [draftWithMedals] },
   });
   const updatedDraft = { ...draft, map: [[2]], playerStart: { row: 0, column: 0 } };
   assert.deepEqual(await restarted.put(`drafts/${draft.id}`, updatedDraft), {
@@ -113,6 +130,11 @@ test('rejects invalid payloads, positions, maps, worlds and paths without writin
     expectError(await server.put(stagePath, { ...newStage, ...patch }), 400);
   }
   expectError(await server.put(stagePath, draft), 400);
+  for (const medalThresholds of [null, [], { bronze: 10 }, { gold: -1 }, { gold: 1.5 },
+    { silver: '8' }, { silver: Number.MAX_SAFE_INTEGER + 1 }, { gold: 5, silver: 4 }]) {
+    expectError(await server.put(stagePath, { ...newStage, medalThresholds }), 400);
+    expectError(await server.put(`drafts/${draft.id}`, { ...draft, medalThresholds }), 400);
+  }
   expectError(await server.put(`drafts/${draft.id}`, { ...draft, map: [[false]] }), 400);
   expectError(await server.putRaw(stagePath, '{'), 400);
   expectError(await server.putRaw(stagePath, ' '.repeat(1024 * 1024 + 1)), 413);
@@ -203,4 +225,134 @@ test('returns a storage error for corrupt data and refuses a symlinked draft dir
   await symlink(target, draftsDirectory, 'dir');
   expectError(await server.put(`drafts/${draft.id}`, draft), 500);
   assert.deepEqual(await readdir(target), []);
+});
+
+test('round-trips special tiles, initial doors and medal limits while allowing incomplete portal drafts', async (t) => {
+  const { start } = await setup(t);
+  const server = await start();
+  const portal = { kind: 'portal', group: 'blue' };
+  const edited = {
+    ...draft,
+    map: [[
+      { kind: 'neutral' }, portal, { kind: 'switch', group: 'A', floor: 0 }, { kind: 'door', group: 'A' },
+      { kind: 'corner', corner: 'nw', floor: 1 }, { kind: 'corner', corner: 'se', floor: 'neutral' },
+    ]],
+    playerStart: { row: 0, column: 0 },
+    doorGroups: { A: true },
+    medalThresholds: { gold: 2, silver: 4 },
+  };
+  assert.deepEqual(await server.put(`drafts/${edited.id}`, edited), { status: 200, body: edited });
+  assert.deepEqual((await server.catalog()).body.drafts, [edited]);
+
+  const { map, playerStart, doorGroups, medalThresholds } = edited;
+  const candidate = { ...newStage, map, playerStart, doorGroups, medalThresholds };
+  const path = `stages/${candidate.id}`;
+  expectError(await server.put(path, candidate), 400);
+  for (const invalid of [
+    { kind: 'deflector', orientation: '-' },
+    { kind: 'corner', corner: 'north', floor: 0 },
+    { kind: 'corner', corner: 'ne', floor: 2 },
+    { kind: 'oneWay', direction: 'northeast' },
+    { kind: 'switch', group: '' },
+    { kind: 'switch', group: 'A', floor: null },
+    { kind: 'brake', floor: 2 },
+    { kind: 'neutral', extra: true },
+  ]) {
+    expectError(await server.put(`drafts/${edited.id}`, { ...edited, map: [[invalid]] }), 400);
+  }
+  expectError(await server.put(`drafts/${edited.id}`, { ...edited, doorGroups: { A: 'open' } }), 400);
+  const paired = { ...candidate, map: [[...edited.map[0], portal, { kind: 'brake', floor: 1 }]] };
+  assert.deepEqual(await server.put(path, paired), { status: 200, body: paired });
+  assert.deepEqual((await server.catalog()).body.stages.find(stage => stage.id === paired.id), paired);
+});
+
+test('persists unfinished multi-screen drafts and publishes v3 alongside v2 stages', async (t) => {
+  const { draftsDirectory, maps, start } = await setup(t);
+  const server = await start();
+  const multiDraft = {
+    id: multiStage.id,
+    worldId: null,
+    number: null,
+    screens: [
+      { id: 'entry', map: [[0, { ...exit, target: { screenId: '', row: 0, column: 0 } }], [portal]] },
+      { id: 'hall', map: [] },
+    ],
+    playerStart: null,
+  };
+  assert.deepEqual(await server.put(`drafts/${draft.id}`, draft), { status: 200, body: draft });
+  assert.deepEqual(await server.put(`drafts/${multiDraft.id}`, multiDraft), { status: 200, body: multiDraft });
+  assert.deepEqual(await server.put(`stages/${multiStage.id}`, multiStage), { status: 200, body: multiStage });
+  assert.deepEqual(JSON.parse(await readFile(join(draftsDirectory, `${multiDraft.id}.json`), 'utf8')), multiDraft);
+  assert.deepEqual(JSON.parse(await readFile(join(maps, `${multiStage.id}.json`), 'utf8')), multiStage);
+  await server.close();
+
+  const restarted = await start();
+  assert.deepEqual(await restarted.catalog(), {
+    status: 200,
+    body: { worlds: [world, otherWorld], stages: [existingStage, multiStage], drafts: [draft, multiDraft] },
+  });
+});
+
+test('rejects malformed layouts and exit tiles in legacy stages and drafts', async (t) => {
+  const { start } = await setup(t);
+  const server = await start();
+  const { schemaVersion: _version, ...multiDraft } = multiStage;
+  const draftPath = `drafts/${multiDraft.id}`;
+  const stagePath = `stages/${multiStage.id}`;
+  expectError(await server.put(stagePath, { ...newStage, map: [[0, exit]] }), 400);
+  expectError(await server.put(`drafts/${draft.id}`, { ...draft, map: [[0, exit]] }), 400);
+  expectError(await server.put(draftPath, multiStage), 400);
+  expectError(await server.put(stagePath, multiDraft), 400);
+  for (const patch of [
+    { map: [[0]] },
+    { playerStart: { row: 0, column: 0 } },
+    { screens: [{ id: '', map: [[0]] }] },
+    { screens: [{ id: 'a'.repeat(25), map: [[0]] }] },
+    { screens: [{ id: 'invalid/id', map: [[0]] }] },
+    { screens: [{ id: 'entry', map: [[0]], extra: true }] },
+    { screens: [multiStage.screens[0], { ...multiStage.screens[1], id: 'entry' }] },
+    ...[
+      { ...exit, direction: 'northeast' },
+      { ...exit, target: { ...exit.target, row: -1 } },
+      { ...exit, target: { ...exit.target, screenId: 'invalid/id' } },
+      { ...exit, target: { ...exit.target, extra: true } },
+      { ...exit, extra: true },
+    ].map((tile) => ({ screens: [{ id: 'entry', map: [[0, tile]] }] })),
+  ]) {
+    expectError(await server.put(draftPath, { ...multiDraft, ...patch }), 400);
+    expectError(await server.put(stagePath, { ...multiStage, ...patch }), 400);
+  }
+  assert.deepEqual((await server.catalog()).body, {
+    worlds: [world, otherWorld], stages: [existingStage], drafts: [],
+  });
+});
+
+test('rejects invalid multi-screen starts, maps, links and portal pairs at publication', async (t) => {
+  const { start } = await setup(t);
+  const server = await start();
+  const [entry, hall] = multiStage.screens;
+  const withExit = (tile) => [{ ...entry, map: [[0, tile], entry.map[1]] }, hall];
+  for (const [patch, errorPattern] of [
+    [{ screens: [] }, /pelo menos uma tela/],
+    [{ screens: [entry, { ...hall, map: [[0], [0, 0]] }] }, /retangular/],
+    [{ playerStart: { ...multiStage.playerStart, screenId: 'missing' } }, /posição inicial/],
+    [{ playerStart: { ...multiStage.playerStart, column: 1 } }, /posição inicial/],
+    [{ screens: [{ ...entry, map: [[0, exit], [portal, 0]] }, { ...hall, map: [[portal], [0]] }] }, /portais blue/],
+    [{ screens: withExit({ ...exit, direction: 'left' }) }, /borda indicada/],
+    ...['', 'missing', 'entry'].map((screenId) => [
+      { screens: withExit({ ...exit, target: { ...exit.target, screenId } }) },
+      /outra tela/,
+    ]),
+    ...[{ row: 0, column: 0 }, { column: 1 }, { row: 3 }].map((coordinates) => [
+      { screens: withExit({ ...exit, target: { ...exit.target, ...coordinates } }) },
+      /borda oposta/,
+    ]),
+  ]) {
+    const stage = { ...multiStage, ...patch };
+    const response = await server.put(`stages/${stage.id}`, stage);
+    expectError(response, 400);
+    assert.match(response.body.error, errorPattern);
+    assert.equal(response.body.error, validateScreens(stage.screens, stage.playerStart));
+  }
+  assert.deepEqual((await server.catalog()).body.stages, [existingStage]);
 });

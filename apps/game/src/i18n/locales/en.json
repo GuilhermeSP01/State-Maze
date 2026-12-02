@@ -33,6 +33,15 @@
     "notFound": "Stage not found.",
     "loadError": "Could not load the stage."
   },
+  "medals": {
+    "bronze": "Bronze",
+    "silver": "Silver",
+    "gold": "Gold",
+    "moves_one": "{{count}} move",
+    "moves_other": "{{count}} moves",
+    "result": "{{medal}} · {{moves}}",
+    "catalogLabel": "{{stage}} · {{medal}}"
+  },
   "board": {
     "label": "Stage {{number}} map",
     "floorOff": "Floor in state 0",
@@ -40,7 +49,30 @@
     "floorOn": "Floor in state 1",
     "floorOn_player": "Floor in state 1, player",
     "wall": "Wall",
-    "wall_player": "Wall, player"
+    "wall_player": "Wall, player",
+    "neutral": "Neutral floor",
+    "brake": "Brake",
+    "portal": "Portal {{group}}",
+    "deflector": "Deflector {{mark}}",
+    "corner": "Deflector, {{corner}} wall, {{floor}}",
+    "corners": {
+      "nw": "upper left",
+      "ne": "upper right",
+      "sw": "lower left",
+      "se": "lower right"
+    },
+    "oneWay": "One-way floor {{mark}}",
+    "exit": "Exit to another screen, {{direction}}",
+    "directions": {
+      "up": "up",
+      "down": "down",
+      "left": "left",
+      "right": "right"
+    },
+    "switch": "Switch {{group}}",
+    "doorOpen": "Door {{group}}, open",
+    "doorClosed": "Door {{group}}, closed",
+    "withPlayer": "{{tile}}, player"
   },
   "menu": {
     "back": "Back to modes",

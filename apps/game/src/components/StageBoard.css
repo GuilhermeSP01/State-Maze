@@ -1,5 +1,28 @@
+.stage-board-viewport {
+  position: relative;
+}
+
+.stage-board-viewport[data-transition] {
+  container-type: inline-size;
+  overflow: clip;
+}
+
+.stage-board-viewport[data-transition] > .stage-board {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.stage-board-viewport > .stage-board[aria-hidden="true"] {
+  pointer-events: none;
+}
+
+.stage-board-viewport[data-input-enabled] {
+  touch-action: none;
+}
+
 .stage-board {
   position: relative;
+  container-type: inline-size;
   display: grid;
   width: 100%;
   overflow: hidden;
@@ -8,16 +31,14 @@
   user-select: none;
 }
 
-.stage-board[tabindex="0"] {
-  touch-action: none;
-}
-
 .stage-board-row {
   display: contents;
 }
 
 .stage-tile {
+  position: relative;
   aspect-ratio: 1;
+  min-width: 0;
 }
 
 .stage-tile[data-tile="0"] { background: #a9afb3; }
@@ -31,9 +52,14 @@
 .stage-player {
   position: absolute;
   transform: translate(-50%, -50%);
+  z-index: 2;
   pointer-events: none;
   aspect-ratio: 1;
   border-radius: 50%;
+}
+
+.board-lighting-host {
+  display: contents;
 }
 
 .board-lighting {
@@ -132,4 +158,23 @@
 @keyframes player-outline {
   from { outline: 2px solid #fff9e9; }
   to { outline: none; }
+}
+
+.stage-tile > .special-tile {
+  --tile-floor-on: var(--tile-on);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile {
+  --tile-floor-off: transparent;
+  --tile-floor-on: transparent;
+  --tile-floor-neutral: transparent;
+  --tile-wall: transparent;
+}
+
+.stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile[data-kind="oneWay"]::before,
+.stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile[data-kind="oneWay"]::after,
+.stage-board:has(.board-lighting[data-rendered="true"]:not([hidden])) .special-tile-legacy {
+  filter: brightness(2.7);
 }

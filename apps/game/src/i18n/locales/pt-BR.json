@@ -33,6 +33,15 @@
     "notFound": "Fase não encontrada.",
     "loadError": "Não foi possível carregar a fase."
   },
+  "medals": {
+    "bronze": "Bronze",
+    "silver": "Prata",
+    "gold": "Ouro",
+    "moves_one": "{{count}} movimento",
+    "moves_other": "{{count}} movimentos",
+    "result": "{{medal}} · {{moves}}",
+    "catalogLabel": "{{stage}} · {{medal}}"
+  },
   "board": {
     "label": "Mapa da fase {{number}}",
     "floorOff": "Piso em estado 0",
@@ -40,7 +49,30 @@
     "floorOn": "Piso em estado 1",
     "floorOn_player": "Piso em estado 1, jogador",
     "wall": "Parede",
-    "wall_player": "Parede, jogador"
+    "wall_player": "Parede, jogador",
+    "neutral": "Piso neutro",
+    "brake": "Freio",
+    "portal": "Portal {{group}}",
+    "deflector": "Defletor {{mark}}",
+    "corner": "Defletor, parede no canto {{corner}}, {{floor}}",
+    "corners": {
+      "nw": "superior esquerdo",
+      "ne": "superior direito",
+      "sw": "inferior esquerdo",
+      "se": "inferior direito"
+    },
+    "oneWay": "Piso de mão única {{mark}}",
+    "exit": "Saída para outra tela, {{direction}}",
+    "directions": {
+      "up": "para cima",
+      "down": "para baixo",
+      "left": "para a esquerda",
+      "right": "para a direita"
+    },
+    "switch": "Interruptor {{group}}",
+    "doorOpen": "Porta {{group}}, aberta",
+    "doorClosed": "Porta {{group}}, fechada",
+    "withPlayer": "{{tile}}, jogador"
   },
   "menu": {
     "back": "Voltar aos modos",

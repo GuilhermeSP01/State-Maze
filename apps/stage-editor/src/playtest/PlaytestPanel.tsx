@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createGameState, planMove, type Direction, type GameState } from '@state-maze/game-core';
 import type { StageDefinition } from '@state-maze/stages';
 import { directions, type SearchLimits, type SearchProgress, type SearchResult, type SolverMessage } from './solver';
+import { SpecialTileSurface, tileDescription } from '../BoardEditor';
 import './playtest.css';
 
 const limits: SearchLimits = { maxStates: 30_000, maxMilliseconds: 5_000, maxSolutions: 8 };
@@ -24,7 +25,7 @@ function startAttempt(stage: StageDefinition): Attempt {
 
 function slide(attempt: Attempt, direction: Direction): Attempt {
   const next = planMove(attempt.game, direction);
-  if (next.path.length === 0) return attempt;
+  if (next.path.length === 0 && !next.transition) return attempt;
   return { game: next.state, slides: attempt.slides + 1 };
 }
 
@@ -64,7 +65,8 @@ function searchStatus(search: Search): string {
 
 export function PlaytestPanel({ stage }: { stage: StageDefinition }) {
   const stageKey = JSON.stringify([
-    stage.id, stage.worldId, stage.number, stage.playerStart.row, stage.playerStart.column, stage.map,
+    stage.id, stage.worldId, stage.number, stage.schemaVersion, stage.playerStart,
+    stage.schemaVersion === 3 ? stage.screens : stage.map, stage.doorGroups,
   ]);
   return <StagePlaytest key={stageKey} stage={stage} />;
 }
@@ -166,9 +168,11 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
               <tr key={rowIndex}>
                 {row.map((tile, column) => {
                   const player = game.player.row === rowIndex && game.player.column === column;
-                  const description = ['Piso apagado', 'Piso aceso', 'Parede'][tile];
+                  const special = typeof tile === 'object';
+                  const description = tileDescription(tile, game.doorGroups);
                   return (
-                    <td key={column} data-tile={tile} aria-label={player ? `Jogador, ${description}` : description}>
+                    <td key={column} data-tile={special ? tile.kind : tile} aria-label={player ? `Jogador, ${description}` : description}>
+                      {special && <SpecialTileSurface tile={tile} doors={game.doorGroups} />}
                       {player && <span className="stage-playtest__player" aria-hidden="true" />}
                     </td>
                   );
@@ -179,7 +183,10 @@ function StagePlaytest({ stage }: { stage: StageDefinition }) {
         </table>
       </div>
 
-      <p role="status">Deslizamentos: {slides}{game.completed && ' · Fase concluída!'}</p>
+      <p role="status">
+        {game.screenId && `Tela ativa: ${game.screenId} · `}Deslizamentos: {slides}
+        {game.completed && ' · Fase concluída!'}
+      </p>
       {mode === 'manual' ? (
         <>
           <p>Use as setas do teclado com o foco no painel ou os botões de direção.</p>
