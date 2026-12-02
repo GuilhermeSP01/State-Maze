@@ -32,7 +32,7 @@ const cornerTurns: Record<WallCorner, Partial<Record<Direction, Direction>>> = {
 
 export function floorState(tile: Tile): 0 | 1 | undefined {
   if (tile === 0 || tile === 1) return tile;
-  if (typeof tile === 'object' && tile.kind === 'corner' && tile.floor !== 'neutral') return tile.floor;
+  if (typeof tile === 'object' && 'floor' in tile && tile.floor !== 'neutral') return tile.floor;
   return undefined;
 }
 
@@ -114,7 +114,7 @@ export function planMove(state: GameState, direction: Direction): MovePlan {
     if (currentFloor !== undefined) {
       map ??= state.map.map((tiles) => [...tiles]);
       const toggled = currentFloor === 0 ? 1 : 0;
-      floor = typeof tile === 'object' && tile.kind === 'corner' ? { ...tile, floor: toggled } : toggled;
+      floor = typeof tile === 'object' && 'floor' in tile ? { ...tile, floor: toggled } : toggled;
       map[row][column] = floor;
     }
     path.push({ row, column });

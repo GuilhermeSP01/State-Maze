@@ -1,16 +1,16 @@
 import { useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
-import type { SpecialTile, Tile } from '@state-maze/stages';
+import type { SpecialFloor, SpecialTile, Tile } from '@state-maze/stages';
 import { isGroup, isStartTile, isTile, portalGroups } from '@state-maze/stages/tiles';
 import { isDoorOpen } from '@state-maze/game-core';
 import { groupColor, tileAppearance, tileMark } from '@state-maze/game-core/tileAppearance';
 import { mapWidth, resizeMap, specialNames, tileNames, type Draft } from './editor';
 
 type GroupBrush = 'portal' | 'switch' | 'door';
-type Brush = Tile | 'start' | 'corner' | GroupBrush;
+type Brush = Tile | 'start' | 'corner' | 'brake' | GroupBrush;
 type CornerTile = Extract<SpecialTile, { kind: 'corner' }>;
 const tiles = [0, 1, 2] as const;
 const specialBrushes: SpecialTile[] = [
-  { kind: 'neutral' }, { kind: 'brake' },
+  { kind: 'neutral' },
   { kind: 'deflector', orientation: '/' }, { kind: 'deflector', orientation: '\\' },
   { kind: 'oneWay', direction: 'up' }, { kind: 'oneWay', direction: 'right' },
   { kind: 'oneWay', direction: 'down' }, { kind: 'oneWay', direction: 'left' },
@@ -22,14 +22,18 @@ const cornerNames = {
   se: 'Inferior direito',
   sw: 'Inferior esquerdo',
 } satisfies Record<CornerTile['corner'], string>;
-const cornerFloorNames = { neutral: 'Neutro', 0: 'Apagado', 1: 'Aceso' } satisfies Record<CornerTile['floor'], string>;
+const floorNames = { neutral: 'Neutro', 0: 'Apagado', 1: 'Aceso' } satisfies Record<SpecialFloor, string>;
 
 export function tileDescription(tile: Tile, doors: Draft['doorGroups'] = {}) {
   if (typeof tile === 'number') return tileNames[tile];
   const label = specialNames[tile.kind];
   if (tile.kind === 'door') return `${label} ${tile.group}, ${isDoorOpen(doors, tile.group) ? 'aberta' : 'fechada'}`;
+  if (tile.kind === 'brake' || tile.kind === 'switch') {
+    const name = tile.kind === 'switch' ? `${label} ${tile.group}` : label;
+    return `${name}, piso ${floorNames[tile.floor ?? 'neutral'].toLowerCase()}`;
+  }
   if ('group' in tile) return `${label} ${tile.group}`;
-  if (tile.kind === 'corner') return `${label}, parede no canto ${cornerNames[tile.corner].toLowerCase()}, piso ${cornerFloorNames[tile.floor].toLowerCase()}`;
+  if (tile.kind === 'corner') return `${label}, parede no canto ${cornerNames[tile.corner].toLowerCase()}, piso ${floorNames[tile.floor].toLowerCase()}`;
   if (tile.kind === 'deflector' || tile.kind === 'oneWay') return `${label} ${tileMark(tile)}`;
   return label;
 }
@@ -46,6 +50,8 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
   const [columns, setColumns] = useState(String(width || 1));
   const [brush, setBrush] = useState<Brush>(0);
   const [cornerBrush, setCornerBrush] = useState<CornerTile>({ kind: 'corner', corner: 'ne', floor: 'neutral' });
+  const [brakeFloor, setBrakeFloor] = useState<SpecialFloor>('neutral');
+  const [switchFloor, setSwitchFloor] = useState<SpecialFloor>('neutral');
   const [group, setGroup] = useState('A');
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState({ row: 0, column: 0 });
@@ -88,11 +94,15 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
       onChange({ ...draft, playerStart: { row, column } });
       return;
     }
-    if (typeof brush === 'string' && brush !== 'corner' && !isGroup(group)) {
+    if (typeof brush === 'string' && brush !== 'corner' && brush !== 'brake' && !isGroup(group)) {
       setError('Use de 1 a 24 letras, números, hífens ou sublinhados para identificar o grupo.');
       return;
     }
-    const tile = brush === 'corner' ? cornerBrush : typeof brush === 'string' ? { kind: brush, group } : brush;
+    let tile: Tile;
+    if (brush === 'corner') tile = cornerBrush;
+    else if (brush === 'brake') tile = { kind: 'brake', floor: brakeFloor };
+    else if (brush === 'switch') tile = { kind: 'switch', group, floor: switchFloor };
+    else tile = typeof brush === 'string' ? { kind: brush, group } : brush;
     const updated = map.map((line, index) => {
       if (index !== row) return line;
       const copy = Array.from({ length: Math.max(line.length, column + 1) }, (_, cell) => line[cell] ?? 0);
@@ -127,6 +137,10 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
           <TileSwatch tile={cornerBrush} />
           Canto diagonal
         </button>
+        <button type="button" aria-pressed={brush === 'brake'} onClick={() => setBrush('brake')}>
+          <TileSwatch tile={{ kind: 'brake', floor: brakeFloor }} />
+          {specialNames.brake}
+        </button>
         {specialBrushes.map(tile => (
           <button key={tileDescription(tile)} type="button" aria-pressed={brush === tile} onClick={() => setBrush(tile)}>
             <TileSwatch tile={tile} />
@@ -135,7 +149,7 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
         ))}
         {groupBrushes.map(kind => (
           <button key={kind} type="button" aria-pressed={brush === kind} onClick={() => setBrush(kind)}>
-            <TileSwatch tile={{ kind, group }} />
+            <TileSwatch tile={kind === 'switch' ? { kind, group, floor: switchFloor } : { kind, group }} />
             {specialNames[kind]}
           </button>
         ))}
@@ -154,18 +168,14 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
               {Object.entries(cornerNames).map(([corner, name]) => <option key={corner} value={corner}>{name}</option>)}
             </select>
           </label>
-          <label>Estado inicial do piso
-            <select value={cornerBrush.floor} onChange={event => setCornerBrush({
-              ...cornerBrush, floor: event.target.value === 'neutral' ? 'neutral' : event.target.value === '1' ? 1 : 0,
-            })}>
-              {(['neutral', 0, 1] as const).map(floor => <option key={floor} value={floor}>{cornerFloorNames[floor]}</option>)}
-            </select>
-          </label>
+          <FloorSelect value={cornerBrush.floor} onChange={floor => setCornerBrush({ ...cornerBrush, floor })} />
         </fieldset>
       )}
-      {typeof brush === 'string' && brush !== 'start' && brush !== 'corner' && (
+      {typeof brush === 'string' && brush !== 'start' && brush !== 'corner' && brush !== 'brake' && (
         <label>Grupo <input value={group} maxLength={24} onChange={event => { setGroup(event.target.value); setError(''); }} /></label>
       )}
+      {brush === 'brake' && <FloorSelect value={brakeFloor} onChange={setBrakeFloor} />}
+      {brush === 'switch' && <FloorSelect value={switchFloor} onChange={setSwitchFloor} />}
       {linkedGroups.length > 0 && (
         <fieldset className="door-settings">
           <legend>Portas abertas no início</legend>
@@ -218,6 +228,18 @@ export function BoardEditor({ draft, onChange }: { draft: Draft; onChange: (draf
         </div>
       )}
     </section>
+  );
+}
+
+function FloorSelect({ value, onChange }: { value: SpecialFloor; onChange: (floor: SpecialFloor) => void }) {
+  return (
+    <label>Estado inicial do piso
+      <select value={value} onChange={event =>
+        onChange(event.target.value === 'neutral' ? 'neutral' : event.target.value === '1' ? 1 : 0)
+      }>
+        {(['neutral', 0, 1] as const).map(floor => <option key={floor} value={floor}>{floorNames[floor]}</option>)}
+      </select>
+    </label>
   );
 }
 

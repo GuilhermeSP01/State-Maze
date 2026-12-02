@@ -9,7 +9,7 @@ export function tileAppearance(tile: SpecialTile, doors: DoorGroups = {}) {
   return {
     'data-kind': tile.kind,
     'data-corner': tile.kind === 'corner' ? tile.corner : undefined,
-    'data-floor': tile.kind === 'corner' ? tile.floor : undefined,
+    'data-floor': tile.kind === 'corner' || tile.kind === 'brake' || tile.kind === 'switch' ? (tile.floor ?? 'neutral') : undefined,
     'data-direction': tile.kind === 'oneWay' ? tile.direction : undefined,
     'data-open': tile.kind === 'door' || tile.kind === 'switch' ? String(isDoorOpen(doors, tile.group)) : undefined,
   };

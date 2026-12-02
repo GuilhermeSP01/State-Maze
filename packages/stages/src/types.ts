@@ -1,12 +1,16 @@
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type WallCorner = 'nw' | 'ne' | 'sw' | 'se';
 
+export type SpecialFloor = 'neutral' | 0 | 1;
+
 export type SpecialTile =
-  | { readonly kind: 'neutral' | 'brake' }
-  | { readonly kind: 'portal' | 'switch' | 'door'; readonly group: string }
+  | { readonly kind: 'neutral' }
+  | { readonly kind: 'brake'; readonly floor?: SpecialFloor }
+  | { readonly kind: 'switch'; readonly group: string; readonly floor?: SpecialFloor }
+  | { readonly kind: 'portal' | 'door'; readonly group: string }
   | { readonly kind: 'deflector'; readonly orientation: '/' | '\\' }
   | { readonly kind: 'oneWay'; readonly direction: Direction }
-  | { readonly kind: 'corner'; readonly corner: WallCorner; readonly floor: 'neutral' | 0 | 1 };
+  | { readonly kind: 'corner'; readonly corner: WallCorner; readonly floor: SpecialFloor };
 
 /** 0: floor off; 1: floor on; 2: wall. */
 export type Tile = 0 | 1 | 2 | SpecialTile;

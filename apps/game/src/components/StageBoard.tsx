@@ -64,13 +64,16 @@ export default function StageBoard({
               : special
               ? t(`board.${tile.kind === 'door' ? (closedDoor ? 'doorClosed' : 'doorOpen') : tile.kind}`, { group, mark })
               : t(tileLabels[tile], { context: hasPlayer ? 'player' : undefined });
+            const tileLabel = special && (tile.kind === 'brake' || tile.kind === 'switch')
+              ? `${label}, ${t(tile.floor === 0 || tile.floor === 1 ? tileLabels[tile.floor] : 'board.neutral')}`
+              : label;
 
             return (
               <div
                 className="stage-tile"
                 data-tile={special ? tile.kind : tile}
                 role="cell"
-                aria-label={special && hasPlayer ? t('board.withPlayer', { tile: label }) : label}
+                aria-label={special && hasPlayer ? t('board.withPlayer', { tile: tileLabel }) : tileLabel}
                 key={columnIndex}
               >
                 {special && (

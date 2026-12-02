@@ -17,17 +17,11 @@
 }
 
 .special-tile[data-kind='neutral'],
-.special-tile[data-kind='corner'][data-floor='neutral'] {
+.special-tile[data-floor='neutral'] {
   background: var(--tile-floor-neutral, #849194);
 }
 
-.special-tile[data-kind='neutral']::before {
-  inset: 10%;
-  border: max(1px, 4cqi) double #263338a6;
-  border-radius: 9%;
-}
-
-.special-tile[data-kind='corner'][data-floor='1'] {
+.special-tile[data-floor='1'] {
   background: var(--tile-floor-on, #e8be52);
 }
 

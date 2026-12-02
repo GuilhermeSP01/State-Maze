@@ -67,7 +67,9 @@
       {
         "kind": "neutral"
       },
-      0,
+      {
+        "kind": "neutral"
+      },
       0,
       0,
       0,

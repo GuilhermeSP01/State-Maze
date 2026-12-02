@@ -16,12 +16,17 @@ export function isTile(tile) {
   if (tile === 0 || tile === 1 || tile === 2) return true;
   if (!isRecord(tile) || !Object.hasOwn(tile, 'kind')) return false;
   const fields = Object.keys(tile).length;
+  const hasFloor = Object.hasOwn(tile, 'floor');
+  const validFloor = hasFloor && ['neutral', 0, 1].includes(tile.floor);
   switch (tile.kind) {
     case 'neutral':
-    case 'brake':
       return fields === 1;
-    case 'portal':
+    case 'brake':
+      return hasFloor ? fields === 2 && validFloor : fields === 1;
     case 'switch':
+      return fields === (hasFloor ? 3 : 2) && Object.hasOwn(tile, 'group') && isGroup(tile.group)
+        && (!hasFloor || validFloor);
+    case 'portal':
     case 'door':
       return fields === 2 && Object.hasOwn(tile, 'group') && isGroup(tile.group);
     case 'deflector':
@@ -30,7 +35,7 @@ export function isTile(tile) {
       return fields === 2 && Object.hasOwn(tile, 'direction') && ['up', 'down', 'left', 'right'].includes(tile.direction);
     case 'corner':
       return fields === 3 && Object.hasOwn(tile, 'corner') && ['nw', 'ne', 'sw', 'se'].includes(tile.corner)
-        && Object.hasOwn(tile, 'floor') && ['neutral', 0, 1].includes(tile.floor);
+        && validFloor;
     default:
       return false;
   }

@@ -87,6 +87,7 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{1,24}$"
     },
+    "specialFloor": { "enum": ["neutral", 0, 1] },
     "tile": {
       "oneOf": [
         {
@@ -107,8 +108,7 @@
           "properties": {
             "kind": {
               "enum": [
-                "neutral",
-                "brake"
+                "neutral"
               ]
             }
           }
@@ -124,7 +124,6 @@
             "kind": {
               "enum": [
                 "portal",
-                "switch",
                 "door"
               ]
             },
@@ -180,11 +179,30 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "brake" },
+            "floor": { "$ref": "#/$defs/specialFloor" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "group"],
+          "properties": {
+            "kind": { "const": "switch" },
+            "group": { "$ref": "#/$defs/group" },
+            "floor": { "$ref": "#/$defs/specialFloor" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["kind", "corner", "floor"],
           "properties": {
             "kind": { "const": "corner" },
             "corner": { "enum": ["nw", "ne", "sw", "se"] },
-            "floor": { "enum": ["neutral", 0, 1] }
+            "floor": { "$ref": "#/$defs/specialFloor" }
           }
         }
       ]

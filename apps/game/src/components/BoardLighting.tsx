@@ -69,6 +69,7 @@ function createRenderer(canvas: HTMLCanvasElement) {
       const tileCodes = Uint8Array.from(map.flat(), tile => {
         if (typeof tile === 'number') return tile;
         if (tile.kind === 'corner') return cornerBase[tile.corner] + (tile.floor === 'neutral' ? 2 : tile.floor);
+        if (tile.kind === 'brake' || tile.kind === 'switch') return tile.floor === 0 || tile.floor === 1 ? tile.floor : 5;
         if (tile.kind === 'neutral') return 5;
         return tile.kind === 'door' && !isDoorOpen(doorGroups, tile.group) ? 4 : 3;
       });

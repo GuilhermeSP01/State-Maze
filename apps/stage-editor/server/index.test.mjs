@@ -218,7 +218,7 @@ test('round-trips special tiles, initial doors and medal limits while allowing i
   const edited = {
     ...draft,
     map: [[
-      { kind: 'neutral' }, portal, { kind: 'switch', group: 'A' }, { kind: 'door', group: 'A' },
+      { kind: 'neutral' }, portal, { kind: 'switch', group: 'A', floor: 0 }, { kind: 'door', group: 'A' },
       { kind: 'corner', corner: 'nw', floor: 1 }, { kind: 'corner', corner: 'se', floor: 'neutral' },
     ]],
     playerStart: { row: 0, column: 0 },
@@ -238,12 +238,14 @@ test('round-trips special tiles, initial doors and medal limits while allowing i
     { kind: 'corner', corner: 'ne', floor: 2 },
     { kind: 'oneWay', direction: 'northeast' },
     { kind: 'switch', group: '' },
+    { kind: 'switch', group: 'A', floor: null },
+    { kind: 'brake', floor: 2 },
     { kind: 'neutral', extra: true },
   ]) {
     expectError(await server.put(`drafts/${edited.id}`, { ...edited, map: [[invalid]] }), 400);
   }
   expectError(await server.put(`drafts/${edited.id}`, { ...edited, doorGroups: { A: 'open' } }), 400);
-  const paired = { ...candidate, map: [[...edited.map[0], portal, { kind: 'brake' }]] };
+  const paired = { ...candidate, map: [[...edited.map[0], portal, { kind: 'brake', floor: 1 }]] };
   assert.deepEqual(await server.put(path, paired), { status: 200, body: paired });
   assert.deepEqual((await server.catalog()).body.stages.find(stage => stage.id === paired.id), paired);
 });

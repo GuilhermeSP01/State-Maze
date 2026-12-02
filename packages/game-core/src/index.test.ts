@@ -145,6 +145,25 @@ describe('special tiles', () => {
   const portal = (group: string) => ({ kind: 'portal', group } as const);
   const toggle = { kind: 'switch', group: 'A' } as const;
   const door = { kind: 'door', group: 'A' } as const;
+
+  it('toggles stateful switches and brakes while keeping their movement effects', () => {
+    const definition = stage([[1, { ...toggle, floor: 0 }, door, { ...brake, floor: 0 }, 1]], { row: 0, column: 0 });
+    const initial = createGameState(definition);
+    const plan = planMove(initial, 'right');
+    expect(plan.state.player.column).toBe(3);
+    expect(plan.state.doorGroups.A).toBe(true);
+    expect(plan.state.map[0]).toEqual([1, { ...toggle, floor: 1 }, door, { ...brake, floor: 1 }, 1]);
+    expect(plan.state.completed).toBe(true);
+    expect(initial.map).toEqual(definition.map);
+  });
+
+  it('counts stateful special floors toward victory and leaves explicitly neutral floors alone', () => {
+    const state = createGameState(stage([[neutral, { ...toggle, floor: 1 }, { ...brake, floor: 'neutral' }]], { row: 0, column: 0 }));
+    const outward = planMove(state, 'right').state;
+    expect(outward.completed).toBe(false);
+    expect(outward.map[0]).toEqual([neutral, { ...toggle, floor: 0 }, { ...brake, floor: 'neutral' }]);
+    expect(planMove(outward, 'left').state.completed).toBe(true);
+  });
   const slash = { kind: 'deflector', orientation: '/' } as const;
   const backslash = { kind: 'deflector', orientation: '\\' } as const;
 
