@@ -43,11 +43,16 @@
 .special-tile[data-corner='nw'] { --tile-angle: 270deg; }
 
 .special-tile[data-kind='brake']::before {
-  inset: 12%;
-  border: max(1px, 10cqi) solid #343c40;
-  border-radius: 10%;
-  box-shadow: inset 0 0 0 max(1px, 3cqi) #657176;
-  background: #818c8f;
+  inset: 0;
+  --brake-dot: radial-gradient(circle closest-side, #bdc9cd 75%, transparent 100%);
+  background:
+    var(--brake-dot) 18% 18%,
+    var(--brake-dot) 82% 18%,
+    var(--brake-dot) 18% 82%,
+    var(--brake-dot) 82% 82%;
+  background-size: max(2px, 8cqi) max(2px, 8cqi);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 1px #35414a);
 }
 
 .special-tile[data-kind='oneWay']::before {
@@ -70,20 +75,15 @@
 }
 
 .special-tile[data-kind='switch']::before {
-  inset: 15%;
-  border: max(1px, 5cqi) solid #35414a;
-  border-radius: 9%;
-  background:
-    radial-gradient(circle at 13% 14%, #334049 0 5%, transparent 7%),
-    radial-gradient(circle at 87% 14%, #334049 0 5%, transparent 7%),
-    radial-gradient(circle at 13% 86%, #334049 0 5%, transparent 7%),
-    radial-gradient(circle at 87% 86%, #334049 0 5%, transparent 7%),
-    #7d8a8f;
-  box-shadow: inset 0 0 0 max(1px, 3cqi) var(--tile-group-color), 0 max(1px, 4cqi) #4b565b;
+  inset: 12%;
+  border: max(1px, 10cqi) solid #343c40;
+  border-radius: 10%;
+  box-shadow: inset 0 0 0 max(1px, 3cqi) var(--tile-group-color);
+  background: #818c8f;
 }
 
 .special-tile[data-kind='switch'][data-open='true']::before {
-  box-shadow: inset 0 0 0 max(1px, 4cqi) var(--tile-group-color);
+  background: color-mix(in srgb, #818c8f 45%, var(--tile-group-color));
 }
 
 .special-tile[data-kind='door']::before {

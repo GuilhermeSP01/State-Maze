@@ -114,9 +114,14 @@ void main() {
   ivec2 cell = ivec2(floor(point));
   uint tile = texelFetch(tiles, cell, 0).r;
   bool corner = isCorner(tile);
-  bool wall = tile == 2u || tile == 4u;
-  if (corner) wall = dot(fract(point) - 0.5, cornerNormal(tile)) > 0.0;
-  bool lit = !wall && floorCode(tile) == 1u;
+  float floorCoverage = (tile == 2u || tile == 4u) ? 0.0 : 1.0;
+  if (corner) {
+    float distanceToEdge = dot(fract(point) - 0.5, cornerNormal(tile));
+    // Blend the two materials only across the diagonal's pixel footprint.
+    float halfPixel = 0.5 * dot(vec2(size) / resolution, vec2(1.0));
+    floorCoverage = 1.0 - smoothstep(-halfPixel, halfPixel, distanceToEdge);
+  }
+  bool lit = floorCode(tile) == 1u;
   bool neutral = tile == 5u || (corner && floorCode(tile) == 2u);
   float light = 0.0;
   float halo = 0.0;
@@ -138,7 +143,7 @@ void main() {
                       - smoothstep(vec2(-0.75), vec2(0.75), delta - emitterHalfWidth);
         halo += coverage.x * coverage.y;
       }
-      if (wall || lit) continue;
+      if (floorCoverage == 0.0 || lit) continue;
       float visible = !penumbra ? visibility(center, point) :
                       hasCorners ? cornerVisibility(point, center, sourceCorner ? 0.18 : 0.36) :
                       softVisibility(point, center);
@@ -146,12 +151,12 @@ void main() {
                (1.0 - smoothstep(3.5, 4.0, distanceToLight));
     }
   }
-  vec3 color = wall ? vec3(50,52,54) :
-               lit ? vec3(232,190,82) :
+  vec3 floorColor = lit ? vec3(232,190,82) :
                neutral ? vec3(106,121,126) : vec3(68,76,86);
   vec2 edgePixels = (1.0 - fract(point)) * resolution / vec2(size);
-  if (!wall && min(edgePixels.x, edgePixels.y) < 1.0) color *= 0.92;
-  color += (1.0 - exp(-light)) * vec3(155,112,52);
+  if (min(edgePixels.x, edgePixels.y) < 1.0) floorColor *= 0.92;
+  floorColor += (1.0 - exp(-light)) * vec3(155,112,52);
+  vec3 color = mix(vec3(50,52,54), floorColor, floorCoverage);
   color += halo * vec3(23,27,19);
   pixel = vec4(color / 255.0, 1);
 }
