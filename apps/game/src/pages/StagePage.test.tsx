@@ -177,6 +177,7 @@ it('renders independently sized boards during a vertical transition and keeps bo
   await click('.catalog-stage');
   const board = element('.stage-board');
   const arrow = element('.stage-tile[data-tile="exit"]');
+  const incomingLighting = element('.stage-board-viewport > [hidden] > .board-lighting');
   expect(arrow.getAttribute('aria-label')).toBe('Saída para outra tela, para baixo');
   expect(arrow.querySelector('.special-tile')?.getAttribute('data-direction')).toBe('down');
 
@@ -207,6 +208,7 @@ it('renders independently sized boards during a vertical transition and keeps bo
   expect(board.style.transform).toMatch(/^translateY\(-33\.3\d+cqi\)$/);
   expect(board.querySelector<HTMLElement>('.stage-player')?.style.top).toBe('75%');
   const incoming = element('.stage-board[aria-hidden="true"]');
+  expect(incoming.querySelector('.board-lighting')).toBe(incomingLighting);
   expect(incoming.style.transform).toMatch(/^translateY\(33\.3\d+cqi\)$/);
   expect(incoming.querySelector<HTMLElement>('.stage-player')?.style.top).toBe('25%');
   expect(incoming.querySelector<HTMLElement>('.stage-player')?.style.left).toBe('75%');
@@ -229,6 +231,7 @@ it('renders independently sized boards during a vertical transition and keeps bo
 
   await advance(305);
   expect(container.querySelectorAll('.stage-board')).toHaveLength(1);
+  expect(element('.stage-board-viewport > [hidden] > .board-lighting')).toBe(incomingLighting);
   expect(board.getAttribute('aria-busy')).toBe('true');
   expect(board.querySelector<HTMLElement>('.stage-player')?.style.left).toBe('75%');
   expect(document.activeElement).toBe(board);

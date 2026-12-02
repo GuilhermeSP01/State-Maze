@@ -68,14 +68,16 @@ export default function StageBoard({
         playerOpacity={transition && Math.max(0, 1 - transition.progress * 2)}
         interaction={{ ref, disabled, isAnimating, label: t('board.label', { number: stageNumber }) }}
       />
-      {transition && (
+      {/* Keep the incoming canvas alive so switching screens can reuse its WebGL program. */}
+      {(game.screens?.length ?? 0) > 1 && (
         <BoardGrid
-          game={transition.game}
-          visualPosition={transition.visualPosition}
+          game={transition?.game ?? game}
+          visualPosition={transition?.visualPosition ?? visualPosition}
+          standby={!transition}
           reaction={reaction}
           lighting={lighting}
           transform={destinationTransform}
-          playerOpacity={Math.max(0, transition.progress * 2 - 1)}
+          playerOpacity={transition && Math.max(0, transition.progress * 2 - 1)}
         />
       )}
     </div>
@@ -83,6 +85,7 @@ export default function StageBoard({
 }
 
 type BoardGridProps = Pick<StageBoardProps, 'game' | 'visualPosition' | 'reaction' | 'lighting'> & {
+  standby?: boolean;
   transform?: string;
   playerOpacity?: number;
   interaction?: Pick<StageBoardProps, 'ref' | 'disabled' | 'isAnimating'> & {
@@ -90,13 +93,14 @@ type BoardGridProps = Pick<StageBoardProps, 'game' | 'visualPosition' | 'reactio
   };
 };
 
-function BoardGrid({ game, visualPosition, reaction, lighting, transform, playerOpacity, interaction }: BoardGridProps) {
+function BoardGrid({ game, visualPosition, reaction, lighting, standby = false, transform, playerOpacity, interaction }: BoardGridProps) {
   const playerTile = game.map[game.player.row][game.player.column];
 
   return (
     <div
       ref={interaction?.ref}
-      className="stage-board"
+      className={standby ? undefined : 'stage-board'}
+      hidden={standby}
       role={interaction && 'table'}
       tabIndex={interaction && (interaction.disabled ? -1 : 0)}
       aria-busy={interaction?.isAnimating}
@@ -107,9 +111,9 @@ function BoardGrid({ game, visualPosition, reaction, lighting, transform, player
         transform,
       }}
     >
-      <BoardTiles map={game.map} doorGroups={game.doorGroups} playerRow={game.player.row} playerColumn={game.player.column} />
-      <BoardLighting map={game.map} doorGroups={game.doorGroups} options={lighting} />
-      <span
+      {!standby && <BoardTiles map={game.map} doorGroups={game.doorGroups} playerRow={game.player.row} playerColumn={game.player.column} />}
+      <BoardLighting map={game.map} doorGroups={game.doorGroups} options={lighting} active={!standby} />
+      {!standby && <span
         className="stage-player"
         aria-hidden="true"
         style={{
@@ -128,7 +132,7 @@ function BoardGrid({ game, visualPosition, reaction, lighting, transform, player
         >
           <span className="player-eyes" data-gaze={reaction.gaze} />
         </span>
-      </span>
+      </span>}
     </div>
   );
 }
